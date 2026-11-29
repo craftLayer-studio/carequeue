@@ -1,0 +1,20 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "carequeue",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": { "binding": "ASSETS", "directory": ".open-next/assets" },
+  "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "carequeue" }],
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "REPLACE_WITH_HYPERDRIVE_ID",
+      "localConnectionString": "postgres://postgres:postgres@localhost:5432/carequeue"
+    }
+  ],
+  "routes": [{ "pattern": "carequeue.craftlayer.store", "custom_domain": true }],
+  "vars": { "APP_URL": "https://carequeue.craftlayer.store" },
+  "observability": { "enabled": true }
+  // Secrets (set by the lead with `wrangler secret put`): SESSION_SECRET.
+}

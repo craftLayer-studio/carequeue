@@ -1,60 +1,74 @@
-import { mkdirSync } from "node:fs";
-import path from "node:path";
-import { PGlite } from "@electric-sql/pglite";
-import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
-import { drizzle as drizzlePglite } from "drizzle-orm/pglite";
-import { migrate as migratePglite } from "drizzle-orm/pglite/migrator";
+import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { drizzle as drizzlePg } from "drizzle-orm/node-postgres";
-import { migrate as migratePg } from "drizzle-orm/node-postgres/migrator";
 import { Pool } from "pg";
 import * as schema from "./schema";
+import type { Db } from "./types";
 
-export type Db = PgDatabase<PgQueryResultHKT, typeof schema>;
-/** A database handle or an open transaction: store functions accept either. */
-export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0] | Db;
+export type { Db, Tx } from "./types";
 
-const MIGRATIONS = path.join(process.cwd(), "drizzle");
-
-/** In-memory PGlite with migrations applied. Used by tests. */
-export async function createMemoryDb(): Promise<Db> {
-  const client = new PGlite();
-  const db = drizzlePglite({ client, schema });
-  await migratePglite(db, { migrationsFolder: MIGRATIONS });
-  return db as unknown as Db;
+/** True inside the Cloudflare Workers runtime (workerd), false in Node (dev, tests, CLIs). */
+function onWorkers(): boolean {
+  return typeof navigator !== "undefined" && navigator.userAgent === "Cloudflare-Workers";
 }
 
-async function createAppDb(): Promise<Db> {
-  const url = process.env.DATABASE_URL;
-  if (url) {
-    const db = drizzlePg({ client: new Pool({ connectionString: url, max: 5 }), schema });
-    await migratePg(db, { migrationsFolder: MIGRATIONS });
-    return db as unknown as Db;
+function pgDb(connectionString: string, max: number): Db {
+  // idleTimeoutMillis 0: no idle timers. On Workers the pool lives only as long as the request.
+  return drizzlePg({ client: new Pool({ connectionString, max, idleTimeoutMillis: 0 }), schema }) as unknown as Db;
+}
+
+/**
+ * Workers: one pg pool per request through the HYPERDRIVE binding (Hyperdrive pools the real
+ * connections, and a client must never be shared across requests). Keyed by the request's
+ * ExecutionContext so repeated getDb() calls in one request reuse it. Migrations and seeding are
+ * run by `pnpm db:migrate` and `pnpm db:seed`, not at request time.
+ */
+const perRequest = new WeakMap<object, Db>();
+
+function workersDb(): Db {
+  const { env, ctx } = getCloudflareContext();
+  const hyperdrive = (env as unknown as { HYPERDRIVE?: { connectionString: string } }).HYPERDRIVE;
+  if (!hyperdrive) throw new Error("HYPERDRIVE binding is missing. Configure it in wrangler.jsonc.");
+  const key = ctx as unknown as object;
+  let db = perRequest.get(key);
+  if (!db) {
+    db = pgDb(hyperdrive.connectionString, 5);
+    perRequest.set(key, db);
   }
-  const dir = process.env.PGLITE_DIR ?? path.join(process.cwd(), ".data", "pglite");
-  mkdirSync(path.dirname(dir), { recursive: true });
-  const client = new PGlite(dir);
-  const db = drizzlePglite({ client, schema });
-  await migratePglite(db, { migrationsFolder: MIGRATIONS });
-  return db as unknown as Db;
+  return db;
+}
+
+async function createNodeDb(): Promise<Db> {
+  const url = process.env.DATABASE_URL;
+  let db: Db;
+  if (url) {
+    db = pgDb(url, 5);
+    const path = await import("node:path");
+    const { migrate } = await import("drizzle-orm/node-postgres/migrator");
+    await migrate(db as never, { migrationsFolder: path.join(process.cwd(), "drizzle") });
+  } else {
+    // Dev only. The Worker build swaps ./pglite for a stub (next.config.ts).
+    const { createFileDb } = await import("./pglite");
+    db = await createFileDb();
+  }
+  if (process.env.CAREQUEUE_AUTOSEED !== "0") {
+    const { seedIfEmpty } = await import("./seed");
+    await seedIfEmpty(db);
+  }
+  return db;
 }
 
 const globalForDb = globalThis as unknown as { __carequeueDb?: Promise<Db> };
 
 /**
- * The app database, created once per process (survives dev hot reloads). Postgres when
- * DATABASE_URL is set, otherwise a PGlite file DB in ./.data/pglite. An empty dev DB is seeded
- * with the demo clinic on first use.
+ * The app database. On Cloudflare Workers: Postgres through Hyperdrive, per request. In Node:
+ * created once per process (survives dev hot reloads); Postgres when DATABASE_URL is set,
+ * otherwise a PGlite file DB in ./.data/pglite. An empty Node DB is seeded with the demo clinic
+ * on first use unless CAREQUEUE_AUTOSEED=0.
  */
 export function getDb(): Promise<Db> {
+  if (onWorkers()) return Promise.resolve(workersDb());
   if (!globalForDb.__carequeueDb) {
-    globalForDb.__carequeueDb = (async () => {
-      const db = await createAppDb();
-      if (process.env.CAREQUEUE_AUTOSEED !== "0") {
-        const { seedIfEmpty } = await import("./seed");
-        await seedIfEmpty(db);
-      }
-      return db;
-    })().catch((err) => {
+    globalForDb.__carequeueDb = createNodeDb().catch((err) => {
       globalForDb.__carequeueDb = undefined;
       throw err;
     });

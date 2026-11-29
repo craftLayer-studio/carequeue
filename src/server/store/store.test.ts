@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { istDateTime, type Registration } from "@/domain";
-import { createMemoryDb, type Db } from "../db/client";
+import { createMemoryDb } from "../db/pglite";
+import type { Db } from "../db/types";
 import * as s from "../db/schema";
 import { DEMO_ORG_ID, DEMO_STAFF, seedDemo } from "../db/seed";
 import {

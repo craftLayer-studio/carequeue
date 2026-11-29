@@ -79,6 +79,34 @@ pnpm dev -p 3101               # http://localhost:3101 (empty DB auto-seeds the 
 - Checks: `pnpm typecheck && pnpm lint && pnpm test && pnpm build`, then `pnpm exec astryx doctor --built .`
 - `dev` and `build` use webpack (`--webpack`) because native SWC/Turbopack does not load on some machines.
 
+## Deploy
+
+Target: Cloudflare Workers via [OpenNext](https://opennext.js.org/cloudflare), served at https://carequeue.craftlayer.store. Config: `wrangler.jsonc`, `open-next.config.ts`.
+
+```bash
+pnpm cf:build      # OpenNext build into .open-next/ (runs next build --webpack)
+pnpm cf:preview    # build and run locally in workerd
+pnpm cf:deploy     # build and deploy (lead only)
+pnpm cf-typegen    # regenerate cloudflare-env.d.ts from wrangler.jsonc
+```
+
+| Kind | Name | Value / purpose |
+|---|---|---|
+| Binding | `HYPERDRIVE` | Hyperdrive config pointing at the Postgres (Neon) database. Replace `REPLACE_WITH_HYPERDRIVE_ID` in `wrangler.jsonc`. |
+| Binding | `ASSETS` | Static assets from `.open-next/assets`. |
+| Binding | `WORKER_SELF_REFERENCE` | Service binding to this Worker (OpenNext). |
+| Var | `APP_URL` | `https://carequeue.craftlayer.store` (QR codes and message links). |
+| Secret | `SESSION_SECRET` | 32+ random characters; signs staff session cookies. Set with `wrangler secret put SESSION_SECRET`. |
+
+- No uploads: CareQueue stores no files, so there is no R2 binding.
+- Database on Workers: each request opens its own `pg` pool from `HYPERDRIVE.connectionString`. No migrations or auto-seeding run at request time. PGlite is dev/test only and is replaced by a stub in the Worker build (`next.config.ts`).
+- Before the first deploy, apply migrations and seed the demo clinic against the database (plain Node `pg`):
+
+```bash
+DATABASE_URL=postgres://... pnpm db:migrate   # applies drizzle/*.sql
+DATABASE_URL=postgres://... pnpm db:seed      # resets and reseeds the demo clinic; safe to run twice
+```
+
 ## Demo walkthrough
 
 1. Open `/` and use **Try the demo**. The links carry the demo clinic's random QR token.
