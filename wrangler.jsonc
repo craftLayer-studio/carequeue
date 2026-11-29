@@ -9,7 +9,7 @@
   "hyperdrive": [
     {
       "binding": "HYPERDRIVE",
-      "id": "REPLACE_WITH_HYPERDRIVE_ID",
+      "id": "a1356fb4abcb48c48294e91e0d3b92bb",
       "localConnectionString": "postgres://postgres:postgres@localhost:5432/carequeue"
     }
   ],
