@@ -23,7 +23,6 @@ USD equivalents use ₹85 = $1 (estimate). Prices exclude GST (18%, estimate, co
 | e-Rx with practitioner templates, secure link | No | Yes | Yes |
 | Follow-up and session-plan reminders | No | Yes | Yes |
 | UPI payments, daily collection summary | Yes | Yes | Yes |
-| Google review request | No | Yes | Yes |
 | Lab report delivery | No | 100 reports/month | Unlimited |
 | TV token display (P1) | No | Yes | Yes |
 | ABDM M1/M2 and DHIS claim support (P1) | No | No | Yes |

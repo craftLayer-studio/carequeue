@@ -2,7 +2,7 @@
 
 **Tagline:** Wait from anywhere. Your token comes to your phone.
 
-CareQueue is a QR-first front desk for small clinics, dental practices, physiotherapy centres, diagnostic labs and veterinary clinics in India. A patient scans the QR at reception, registers once, gets a token and watches the live queue on their phone instead of in a crowded waiting room. The clinic gets appointment booking, digital prescriptions written by the doctor, follow-up reminders, lab report delivery on WhatsApp, payments and reviews, with patient consent and data protection built in.
+CareQueue is a QR-first front desk for small clinics, dental practices, physiotherapy centres, diagnostic labs and veterinary clinics in India. A patient scans the QR at reception, registers once, gets a token and watches the live queue on their phone instead of in a crowded waiting room. The clinic gets appointment booking, digital prescriptions written by the doctor, follow-up reminders, lab report delivery on WhatsApp and payments, with patient consent and data protection built in.
 
 CareQueue does **not** give medical advice, triage, diagnose or suggest treatment. All clinical content comes from the registered practitioner.
 
@@ -26,7 +26,7 @@ Not for: hospitals with IPD (use HMIS), large lab chains with LIMS.
 | Doctor-written digital prescription (template-based, no AI suggestions) sent on WhatsApp | Retention |
 | Follow-up reminders set by the doctor | Retention, revenue |
 | Lab report delivery via secure WhatsApp link | Activation (labs) |
-| UPI payment and Google review request | Revenue, acquisition |
+| UPI payment | Revenue |
 
 Full list with P0/P1/P2: [docs/01-product-plan.md](docs/01-product-plan.md).
 
@@ -35,7 +35,7 @@ Full list with P0/P1/P2: [docs/01-product-plan.md](docs/01-product-plan.md).
 | Tier | Monthly | Annual (2 months free) | For |
 |---|---|---|---|
 | Token | ₹699 (~$8) | ₹6,990 | QR token queue, live wait, WhatsApp turn alerts, 1 counter |
-| Clinic | ₹1,499 (~$18) | ₹14,990 | 1–2 doctors: plus booking, registration, e-prescription, follow-ups, payments, reviews |
+| Clinic | ₹1,499 (~$18) | ₹14,990 | 1–2 doctors: plus booking, registration, e-prescription, follow-ups, payments |
 | Clinic Plus | ₹2,999 (~$35) | ₹29,990 | Up to 5 practitioners or a lab: plus report delivery, ABDM (P1), multi-counter, analytics |
 
 30-day free trial on all tiers. WhatsApp messages billed as prepaid credits. Details: [docs/05-pricing-and-revenue.md](docs/05-pricing-and-revenue.md).
@@ -62,7 +62,7 @@ Shared platform modules: [core](https://github.com/craftLayer-studio/craftlayer-
 
 ## Status
 
-**MVP, demo data, simulated messaging and payments.** The app runs end to end with one fictional clinic ("Sukoon Family Clinic (Demo)", Lucknow). No WhatsApp message is sent: every message goes to an outbox table shown in the app. UPI uses a standard `upi://pay` intent link and reception confirms receipt; no gateway, no money moves in the demo. Product site: https://carequeue.craftlayer.store
+**MVP, demo data, simulated messaging and payments.** The app runs end to end with one fictional clinic ("Sukoon Family Clinic (Demo)", Lucknow). No WhatsApp message or SMS is sent: every message is prepared, goes to an outbox table shown in the app and is labelled "Prepared (simulated, not sent)". Reminders do not run on a schedule: reception presses a button to prepare them. Sign-in codes are shown on screen, and only for the demo clinic's staff, so a real clinic cannot sign in until SMS is connected. UPI uses a standard `upi://pay` intent link and reception confirms receipt; no gateway, no money moves in the demo. Product site: https://carequeue.craftlayer.store
 
 ## Run it
 
@@ -110,23 +110,25 @@ DATABASE_URL=postgres://... pnpm db:seed      # resets and reseeds the demo clin
 ## Demo walkthrough
 
 1. Open `/` and use **Try the demo**. The links carry the demo clinic's random QR token.
-2. **Patient** (open on a phone): `/q/<qr>` asks for name, mobile, age, an optional short reason and three separate, unticked consent choices. You get a token and the live page `/s/<token>` with position, estimated wait and who is with the doctor. `/q/<qr>/book` books a slot; `/a/<token>` checks you in on the day. `/m/<token>` lets the patient switch messages off.
-3. **Reception**: `/login`, tap "Receptionist: Sunita Yadav" (the one-time code is shown on screen, labelled demo). `/staff` shows each doctor's queue: Call next, Mark done, Skip, Back to queue, No-show, Elderly priority, walk-ins, UPI link or cash. Also `/staff/appointments`, `/staff/patients`, `/staff/followups` (Send due reminders) and `/staff/outbox`.
+2. **Patient** (open on a phone): `/q/<qr>` asks for name, mobile, age, an optional short reason and three separate, unticked consent choices. You get a token and the live page `/s/<token>` with your place in line and the token now with the doctor. An estimated wait shows only while the queue is moving: before the first patient is called, or when nobody has been called for a while, the page says so and gives no time. The page never shows another patient's name, phone or reason. The phone remembers its token for the day, because typing the same name and number again does not give the link back. `/q/<qr>/book` books a slot; `/a/<token>` checks you in on the day. `/m/<token>` lets the patient change message choices; the link shows only to the registration that first saved the number, others ask at the reception.
+3. **Reception**: `/login`, tap "Receptionist: Sunita Yadav" (the one-time code is shown on screen, labelled demo, for the demo staff numbers only). `/staff` shows each doctor's queue: Call next, Mark done, Skip, Back to queue, No-show, Elderly priority, walk-ins, UPI link or cash. Also `/staff/appointments`, `/staff/patients`, `/staff/followups` (Prepare due reminders) and `/staff/outbox`.
 4. **Doctor**: sign in as "Doctor: Dr. Anjali Mehta (consulting)". Sees only her own queue; opens a patient and sets a follow-up date.
-5. **Owner**: sign in as "Owner: Dr. Anjali Mehta". `/owner` shows patients per day, average wait, no-shows, collections, follow-up returns and consent counts, sends review requests and practitioner-approved clinic notices. `/owner/qr` is the printable reception QR sheet, `/owner/settings` edits UPI ID, fees and sessions, `/owner/audit` lists every record view and action.
+5. **Owner**: sign in as "Owner: Dr. Anjali Mehta". `/owner` shows patients per day, average wait, no-shows, collections, follow-up returns and consent counts, and prepares practitioner-approved clinic notices. `/owner/qr` is the printable reception QR sheet, `/owner/settings` edits UPI ID, fees and sessions, `/owner/audit` lists every record view and action.
 6. **Assistant** ("Imran Khan") and the owner see masked mobile numbers; receptionist and doctors see full numbers.
+
+The demo clinic gives tokens at any hour, and its QR page says so. A real clinic gives QR tokens only from 1 hour before a session until the session ends; outside that the page names the next opening time and offers booking. Reception can still add walk-ins at any hour.
 
 ## Built vs planned
 
 | Feature (docs/01 #) | State |
 |---|---|
-| 1 QR token, live queue page, turn alerts at 3 ahead and next | Built (WhatsApp simulated) |
+| 1 QR token within session hours, live queue page, turn alerts at 3 or fewer ahead (with the real count) and next | Built (WhatsApp simulated). No "doctor has arrived" status yet: the page goes by when patients were last called |
 | 2 Staff app: call next, skip, requeue, no-show, elderly/urgent priority | Built |
 | 3 Self-registration, DPDP consent ledger, family members on one phone | Built |
 | 4 Appointment booking per doctor with check-in | Built (advance fee not yet) |
 | 6 Follow-up dates and reminders, appointment reminders | Built (session plans not yet) |
 | 8 UPI intent link and cash, daily collection summary | Built (no gateway webhook) |
-| 9 Review request to opted-in patients | Built (simulated) |
+| 9 Review request to patients | Removed: medical advertising rules bar doctors from asking for reviews ([docs/07](docs/07-deep-research.md#advertising-and-reviews-new-blocks-a-built-feature)) |
 | 10 Owner dashboard | Built |
 | Audit log of record views, masked phones by role, rate-limited public endpoints | Built |
 | 5 Practitioner e-Rx, 7 lab report delivery | Planned |
@@ -136,7 +138,8 @@ DATABASE_URL=postgres://... pnpm db:seed      # resets and reseeds the demo clin
 
 - Minimum fields only: name, mobile, age, optional reason (60 characters, with a "do not type symptoms" hint).
 - No diagnosis, triage or medical-advice features. Every WhatsApp template is operational and service messages carry "We cannot answer medical questions here. In an emergency, call 112."
-- Consent: separate unticked choices for visit updates (required for a token), follow-up reminders and clinic news; each stored with purpose, notice version, channel and time. Opt-out link in every reminder.
+- Consent: separate unticked choices for visit updates (required for a token), follow-up reminders and clinic news; each stored with purpose, notice version, channel and time. Opt-out link in every message. A public form cannot change choices already saved for a number.
+- No review requests, and a clinic notice that asks for one is refused.
 - Staff see masked phones unless they are a receptionist or doctor. Every patient record view is written to the audit log.
 
 ## Code map

@@ -30,6 +30,8 @@ Written 29 December 2026 from [07 deep research](07-deep-research.md) and the co
 
 Do this first, as a small fix before the features: remove the review request action, `review_request` template use and the review link setting for `kind` of `opd`, `dental`, `lab`; reword the marketing consent to drop "review the clinic" and bump `NOTICE_VERSION`. Keep it off for `physio` and `vet` too until counsel answers. Fix the "3 ahead" text to use the real count. Check: a test shows no role and no clinic kind can queue a `review_request`.
 
+Status, 29 December 2026: this fix is done, without a schema change. Also done: no time and no turn alert until a patient has been called or while the queue stands still, QR tokens only around session hours (demo clinic excepted), and numbering under a lock on the doctor row. The gap table above describes the code before that. Doctor status, late and away are still open.
+
 ### 1. Honest queue: sessions, doctor status, late and away
 
 Story: as a patient I see whether the doctor is in and a truthful range for my turn.

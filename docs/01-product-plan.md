@@ -19,7 +19,7 @@ No patient in a small Indian clinic should sit in a crowded waiting room without
 
 | Persona | Goal | Pain today | What CareQueue gives |
 |---|---|---|---|
-| Owner doctor (Dr. Mehta, 45, GP, 80 patients/day, Lucknow) | See patients without chaos; keep loyal patients; protect reputation | Crowd, noise, arguments about turn, bad reviews about waiting | Ordered digital queue, calmer room, review funnel |
+| Owner doctor (Dr. Mehta, 45, GP, 80 patients/day, Lucknow) | See patients without chaos; keep loyal patients; protect reputation | Crowd, noise, arguments about turn, bad reviews about waiting | Ordered digital queue, calmer room |
 | Receptionist (Sunita, 30) | Manage tokens, calls, payments | Phone rings constantly "kitna time lagega?", manual register | Patients see wait on their phone; fewer calls |
 | Lab manager (Arif, 34, collection centre) | Deliver reports fast | Patients call or come back to collect printouts | Report link on WhatsApp when ready |
 | Physio / dentist (Dr. Rao, 36) | Patients finish treatment plans | Patients drop off after 2–3 sessions | Session reminders and follow-ups |
@@ -35,7 +35,7 @@ No patient in a small Indian clinic should sit in a crowded waiting room without
 3. Picks doctor/counter and visit type (new, follow-up, report review).
 4. Gets token number and live wait estimate; can leave and return. WhatsApp alerts at "3 patients ahead" and "your turn next".
 5. Receptionist or doctor taps "next" on the staff app; display screen (optional TV) shows current token.
-6. After consultation: practitioner-approved e-Rx and follow-up date sent on WhatsApp as secure link; payment link if not paid at counter; review request 2 hours later (only if consented and not for sensitive specialities, configurable).
+6. After consultation: practitioner-approved e-Rx and follow-up date sent on WhatsApp as secure link; payment link if not paid at counter. No review request: medical advertising rules bar it ([07](07-deep-research.md#advertising-and-reviews-new-blocks-a-built-feature)).
 
 ### Appointment (P0)
 
@@ -83,7 +83,7 @@ Priority: P0 = MVP, sellable in 6–8 weeks. P1 = months 3–5. P2 = months 6–
 | 6 | Follow-up date and session-plan reminders (**built**: follow-up dates; session plans not yet) | P0 | Messaging | Retention, revenue |
 | 7 | Lab report upload and secure WhatsApp delivery | P0 | Messaging, storage | Activation (labs), retention |
 | 8 | UPI payment link and daily collection summary (**built**, UPI intent + cash) | P0 | Payments | Revenue |
-| 9 | Google review request (configurable per speciality) (**built**, simulated; per-speciality setting not yet) | P0 | Reviews | Acquisition |
+| 9 | Google review request (**removed**: barred by medical advertising rules, see [07](07-deep-research.md#advertising-and-reviews-new-blocks-a-built-feature)) | None | None | None |
 | 10 | Owner daily summary: patients seen, average wait, collections, follow-ups due (**built**) | P0 | Analytics | Retention (of the clinic) |
 | 11 | TV display mode for current token | P1 | QR engine | Activation |
 | 12 | ABDM M1: ABHA verification and Scan and Share-compatible check-in; HFR/HPR linking | P1 | — (integration) | Activation, revenue (DHIS) |
@@ -112,7 +112,7 @@ Out of MVP on purpose: full EMR, billing with insurance, pharmacy stock, ABDM (P
 
 ## Data model (product-specific entities)
 
-Core entities (tenant, customer, consent, message, payment, review) live in [core](https://github.com/craftLayer-studio/craftlayer-core/blob/main/README.md). CareQueue adds:
+Core entities (tenant, customer, consent, message, payment) live in [core](https://github.com/craftLayer-studio/craftlayer-core/blob/main/README.md). CareQueue adds:
 
 | Entity | Key fields | Retention (draft, confirm with counsel) |
 |---|---|---|
@@ -152,5 +152,4 @@ All patient-linked fields encrypted at rest; file storage in an Indian region; r
 | Retention (patient) | Follow-ups booked or attended after reminder | 40% (estimate) |
 | Retention (clinic) | Monthly logo churn | under 3% |
 | Revenue | Trial to paid conversion | 40% |
-| Acquisition | New Google reviews per clinic per month | +15 (estimate) |
 | Referral | Paying clinics referring another doctor in 6 months | 25% |

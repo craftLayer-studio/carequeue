@@ -20,7 +20,7 @@
 | Crowded EMR market (Practo Ray, Healthray, Eka Care, HealthPlix, DocOn, MocDoc, Clinicea) | Some already offer queues; we must stay "front desk first" and integrate, not fight on EMR. |
 | Government low-cost alternative | eSushrut@Clinic at ₹299 effective per month after subsidy (see 04) anchors price expectations low for records software. |
 | Health data liability | Higher security, legal and support cost than other CraftLayer verticals. |
-| Professional conduct restrictions on advertising | Limits marketing campaigns as an upsell; review requests must be tactful. |
+| Professional conduct restrictions on advertising | Limits marketing campaigns as an upsell; review requests to patients are not offered. |
 | Older patients less comfortable with QR | Receptionist must still be able to issue tokens manually. |
 
 ## Risks and mitigations
@@ -33,9 +33,9 @@
 | Receptionist keeps paper tokens in parallel | High | High | Onboarding on site at OPD time; TV display; set "QR only" target by day 7; printable token fallback inside the app for non-smartphone patients. |
 | WhatsApp template rejection or quality drop | Medium | Medium | Utility templates only for service messages; no promotional content; monitor quality rating. |
 | EMR vendors bundle free queues | Medium | Medium | Integrate with EMRs; win on patient-side experience, WhatsApp alerts and price. |
-| eSushrut@Clinic adoption by small clinics | Medium | Medium | Position CareQueue as complementary (queue, WhatsApp, payments, reviews), not a records system; consider integration via ABDM. |
+| eSushrut@Clinic adoption by small clinics | Medium | Medium | Position CareQueue as complementary (queue, WhatsApp, payments), not a records system; consider integration via ABDM. |
 | Telemedicine or e-Rx rule changes | Low | Medium | Keep e-Rx format aligned with Telemedicine Practice Guidelines 2020 annexure; registration number on all e-Rx; track NMC notices. |
-| Sensitive specialities (psychiatry, sexual health, IVF) | Medium | High | Per-clinic setting: no review requests, discreet message wording ("Your appointment at [clinic]" only), shorter link validity. |
+| Sensitive specialities (psychiatry, sexual health, IVF) | Medium | High | Per-clinic setting: discreet message wording ("Your appointment at [clinic]" only), shorter link validity. |
 | CAC too high for ₹1,499 ARPU | Medium | High | Lean on doctor referrals, medical association events, lab partner channels; annual prepaid push. |
 
 ## Kill criteria

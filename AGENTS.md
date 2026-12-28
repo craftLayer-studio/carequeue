@@ -2,7 +2,7 @@
 
 ## Context
 
-CareQueue is the small-clinic product in the CraftLayer portfolio. It runs on the shared CraftLayer core (QR engine, booking engine, CRM, WhatsApp messaging, payments, reviews, staff app, analytics). This folder documents only what is specific to clinics, dental, physio, diagnostic labs and veterinary practices.
+CareQueue is the small-clinic product in the CraftLayer portfolio. It runs on the shared CraftLayer core (QR engine, booking engine, CRM, WhatsApp messaging, payments, staff app, analytics). This folder documents only what is specific to clinics, dental, physio, diagnostic labs and veterinary practices.
 
 Commercial thesis: in Indian outpatient settings, waiting time is many times longer than consultation time (studies report 59–98 minute waits against 6–7 minute consultations; see [04](docs/04-market-research.md)). Small clinics run on paper token slips and a shouting receptionist. A QR token with a live queue on the patient's phone is a visible, cheap fix that a doctor can buy in one conversation. Once the clinic has the patient's number with consent, follow-ups, prescriptions on WhatsApp and report delivery add retention and revenue.
 
@@ -25,7 +25,8 @@ Health data is high-stakes. Product, copy and agents must treat it carefully.
 | Practitioner | Registered doctor, dentist, physiotherapist or veterinarian who consults. |
 | Counter | A queue served by one practitioner or one service point (e.g. sample collection). |
 | Token | Queue number given at check-in. Can be walk-in or appointment. |
-| Live wait | Estimated minutes until a token is called, shown on the patient's phone. Based on rolling average consultation time. |
+| Live wait | Estimated minutes until a token is called, shown on the patient's phone. Based on rolling average consultation time. Shown only while the queue is moving. |
+| Pace | `not_started`, `moving` or `paused`, worked out from the last call or finish. Only `moving` gives a time or a turn alert. |
 | e-Rx | Digital prescription authored and approved by the practitioner. |
 | Follow-up | Revisit date set by the practitioner; triggers a reminder. |
 | Report delivery | Lab or imaging report sent as an OTP-protected link on WhatsApp. |
@@ -45,7 +46,7 @@ Health data is high-stakes. Product, copy and agents must treat it carefully.
 4. **Report and prescription sharing uses OTP-protected links**, not PDF attachments, so data is not left in chat backups without control, and links can expire.
 5. **Consent at registration** with separate checkboxes: (a) service messages for this visit (token, report, prescription), (b) follow-up reminders, (c) offers and health camp news. Only (a) is required to use the queue.
 6. **India data residency.** Store all patient data in Indian cloud regions; encrypt at rest and in transit; access logs kept at least one year.
-7. **Marketing restraint.** Doctors in India are bound by professional conduct rules on advertising. CareQueue sends no promotional campaigns by default; only practitioner-approved reminders and health-camp notices.
+7. **Marketing restraint.** Doctors in India are bound by professional conduct rules on advertising. CareQueue sends no promotional campaigns by default; only practitioner-approved reminders and health-camp notices. No review requests to patients, in any template, notice, setting or price list ([07](docs/07-deep-research.md#advertising-and-reviews-new-blocks-a-built-feature)); the unused `orgs.review_url` column stays until the next migration.
 8. **Vets** use the same product with pet profiles; ABDM does not apply.
 
 ## Open questions
@@ -75,12 +76,13 @@ MVP web app: Next.js 16 (App Router, webpack), React 19, TypeScript strict, Astr
 
 ```
 src/domain/         Pure rules, no React/Next/IO. Unit tested (*.test.ts next to each file).
-  queue.ts          Token states and transitions, call order, live wait, turn alerts
+  queue.ts          Token states and transitions, call order, pace, live wait, turn alerts
+  token-page.ts     Headline and detail text of the public token page
   consent.ts        DPDP purposes, notice text, notice version, latest-record-wins
   patient.ts        Minimal registration fields and validation
   phone.ts          E.164 normalisation and masking
   roles.ts          Roles and permissions (who sees full phones)
-  slots.ts          Doctor sessions and appointment slots (IST)
+  slots.ts          Doctor sessions, appointment slots and QR token hours (IST)
   followup.ts       Follow-up date rules and reminder timing
   messages.ts       WhatsApp templates (no medical advice), notice guard
   metrics.ts        Dashboard: patients per day, average wait, no-shows, collections
@@ -112,9 +114,12 @@ pnpm exec astryx doctor --built .
 ### Rules
 
 - Health data: collect only name, mobile, age and an optional short reason. Any new patient field needs a purpose and retention note in `schema.ts`. No clinical advice, triage or diagnosis features.
-- Every send goes through `sendTemplate`, which checks the purpose-specific consent. Never write to `outbox` directly.
+- Every send goes through `sendTemplate`, which checks the purpose-specific consent. Never write to `outbox` directly. Messages are simulated: UI text says "prepared" and "simulated, not sent", never "sent".
 - Every staff/owner action checks a permission from `domain/roles.ts` on the server. Phones shown to staff go through `phoneFor` (masked unless receptionist or doctor). Patient record views call `audit`.
 - Every business row has `org_id`; every query filters by it. Public links use random tokens, never row ids.
+- Queue changes lock first and re-check after the lock, always in this order: appointment, doctor (`lockDoctor`), contact or patient, token. Token numbers are max + 1 under the doctor lock. PGlite runs one transaction at a time, so a parallel test cannot show a missing lock; `queue-safety.test.ts` checks for the row lock itself.
+- A typed phone number on a public page proves nothing. Public routes never change saved details or consent, and never return an existing token, link, name or history.
+- QR tokens and patient check-in are refused outside session hours (`tokensClosed`), except for the demo clinic.
 - Money is integer paise; amounts come from the doctor's fee on the server, never from the request.
 - Times are UTC `timestamptz`; clinic days and display are IST (`domain/time.ts`).
 - Integrations stay behind adapters with simulated defaults. No real API keys or paid services.

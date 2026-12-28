@@ -79,7 +79,7 @@ Avoid pharma-sponsored distribution. It creates conflicts of interest and data-s
 - [ ] Day 3: share of tokens via CareQueue ≥ 50%; if not, coach receptionist on site.
 - [ ] Day 7: share ≥ 70%; paper tokens stopped except for fallback.
 - [ ] Day 10: doctor sending e-Rx and follow-up dates for at least 30% of visits.
-- [ ] Day 14: dashboard review with doctor: tokens, average wait, follow-ups set, reviews gained.
+- [ ] Day 14: dashboard review with doctor: tokens, average wait, follow-ups set.
 
 ### Day 15–60
 
@@ -101,7 +101,7 @@ A clinic is **activated** when, within 7 days, at least 70% of tokens go through
 | e-Rx usage below 20% after 30 days | Help doctor build templates; show patient feedback |
 | Follow-up reminders unused | Show doctor lapsed follow-ups list and missed revenue |
 | Owner has not opened dashboard in 14 days | Monthly WhatsApp report card still goes: patients served, wait trend, follow-ups returned |
-| Annual renewal in 30 days | Year-in-review: patients served, hours of waiting saved (tokens × average wait reduction, estimate), reviews gained |
+| Annual renewal in 30 days | Year-in-review: patients served, hours of waiting saved (tokens × average wait reduction, estimate) |
 | Any data or privacy question | Same-day response from a named person; publish a security page |
 
 The monthly report card is the main churn defence: it shows the doctor the crowd that did not happen.
