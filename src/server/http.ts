@@ -92,7 +92,11 @@ export function registration(body: Record<string, unknown>) {
   return { name: str(body, "name", 80), phone: str(body, "phone", 25), age, reason: optStr(body, "reason", 80) ?? null };
 }
 
+/**
+ * Address for rate limits and the audit log. Cloudflare sets `cf-connecting-ip`; a caller can type
+ * any `x-forwarded-for`, so that one only counts when Cloudflare is not in front (local runs).
+ */
 export function clientIp(request: Request): string {
-  const fwd = request.headers.get("x-forwarded-for");
-  return (fwd?.split(",")[0] ?? request.headers.get("x-real-ip") ?? "local").trim().slice(0, 64);
+  const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+  return (request.headers.get("cf-connecting-ip") || forwarded || "local").slice(0, 64);
 }

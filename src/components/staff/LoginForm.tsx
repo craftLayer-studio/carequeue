@@ -58,14 +58,14 @@ export function LoginForm({ next, demoAccounts }: { next: string | null; demoAcc
             {step === "phone" ? (
               <>
                 <TextInput label="Mobile number" type="tel" inputMode="tel" autoComplete="tel" value={phone} onChange={setPhone} onEnter={() => void sendCode()} />
-                <Button label="Send code" variant="primary" size="lg" clickAction={() => sendCode()} />
+                <Button label="Get code" variant="primary" size="lg" clickAction={() => sendCode()} />
               </>
             ) : (
               <>
                 {demoCode ? (
-                  <Banner status="warning" title={`Demo code: ${demoCode}`} description="Shown here because this demo does not send SMS. A live clinic gets the code by SMS or WhatsApp." />
+                  <Banner status="warning" title={`Demo code: ${demoCode}`} description="Shown here because no SMS is sent (simulated). Codes show only for the demo clinic's staff." />
                 ) : (
-                  <Banner status="info" title="If this number belongs to clinic staff, a code has been sent." />
+                  <Banner status="info" title="No code can be shown for this number" description="SMS is not connected yet, so no code was sent. Only the demo accounts below can sign in here." />
                 )}
                 <TextInput label="Code" inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(v) => setCode(v.replace(/\D/g, "").slice(0, 6))} onEnter={() => void verify()} />
                 <Button label="Sign in" variant="primary" size="lg" clickAction={verify} />
