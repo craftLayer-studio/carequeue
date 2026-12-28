@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { Banner } from "@astryxdesign/core/Banner";
 import { PublicFrame } from "@/components/PublicFrame";
 import { BookingForm } from "@/components/patient/BookingForm";
 import { formatINR, formatIstDay } from "@/domain";
@@ -17,6 +18,9 @@ export default async function BookPage({ params }: { params: Promise<{ qr: strin
   });
   return (
     <PublicFrame clinic={info.clinic.name} isDemo={info.clinic.isDemo}>
+      {info.clinic.isDemo ? (
+        <Banner status="info" title="Demo clinic" description="Use made-up details: other visitors can see them on the staff screens." />
+      ) : null}
       <BookingForm
         qr={qr}
         doctors={info.doctors.map((d) => ({

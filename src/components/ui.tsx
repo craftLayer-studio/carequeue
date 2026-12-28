@@ -4,6 +4,7 @@ import { Badge } from "@astryxdesign/core/Badge";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Card } from "@astryxdesign/core/Card";
 import { VStack } from "@astryxdesign/core/Layout";
+import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 
 export function DemoBadge() {
@@ -13,6 +14,16 @@ export function DemoBadge() {
 export function ErrorBanner({ message }: { message?: string | null }) {
   if (!message) return null;
   return <Banner status="error" title={message} />;
+}
+
+/** The link is given only to the registration that first saved the number; others ask at the desk. */
+export function MessageChoices({ prefsToken }: { prefsToken: string | null }) {
+  if (prefsToken) return <Link href={`/m/${prefsToken}`}>Message choices</Link>;
+  return (
+    <Text type="supporting" color="secondary">
+      To change your message choices, ask at the reception.
+    </Text>
+  );
 }
 
 export function StatTile({ label, value, hint }: { label: string; value: string | number; hint?: string }) {
@@ -49,7 +60,7 @@ const TOKEN_STATUS: Record<string, { label: string; variant: "neutral" | "info" 
   returned: { label: "Returned", variant: "success" },
   pending: { label: "UPI pending", variant: "warning" },
   paid: { label: "Paid", variant: "success" },
-  sent: { label: "Sent (simulated)", variant: "success" },
+  sent: { label: "Prepared (simulated, not sent)", variant: "success" },
   skipped_no_consent: { label: "Not sent: no consent", variant: "neutral" },
 };
 

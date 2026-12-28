@@ -52,7 +52,7 @@ export function PatientFields({
         type="tel"
         inputMode="tel"
         autoComplete="tel"
-        description="Your token updates come here on WhatsApp. Family members can share one number."
+        description="For your record and the messages you agree to. Family members can share one number."
         value={value.phone}
         onChange={(phone) => onChange({ ...value, phone })}
         status={err(errors.phone)}

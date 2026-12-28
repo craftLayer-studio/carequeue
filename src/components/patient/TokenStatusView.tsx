@@ -6,52 +6,27 @@ import { Button } from "@astryxdesign/core/Button";
 import { Card } from "@astryxdesign/core/Card";
 import { Center } from "@astryxdesign/core/Center";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
-import { Link } from "@astryxdesign/core/Link";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Heading, Text } from "@astryxdesign/core/Text";
+import { tokenHeadline, type TokenPageFacts } from "@/domain";
 import { PublicFrame } from "../PublicFrame";
 import { postJson, useLive } from "@/lib/live";
-import { ErrorBanner, StatusBadge } from "../ui";
+import { ErrorBanner, MessageChoices, StatusBadge } from "../ui";
 
 interface Status {
   now: number;
   clinic: { name: string; isDemo: boolean; phone: string };
   doctor: { name: string; speciality: string };
-  token: {
+  token: TokenPageFacts & {
     label: string;
-    status: string;
-    isToday: boolean;
     patientFirstName: string;
-    ahead: number | null;
-    etaMinutes: number | null;
     nowServing: string | null;
     avgConsultMin: number;
     waiting: number;
   };
   payment: { status: string; method: string; amount: string; upiLink: string | null } | null;
-  prefsToken: string;
-}
-
-function headline(t: Status["token"]): { title: string; detail: string } {
-  switch (t.status) {
-    case "waiting":
-      if (t.ahead === 0) return { title: "You are next", detail: "Please be at the reception." };
-      return {
-        title: `${t.ahead} ${t.ahead === 1 ? "patient" : "patients"} ahead of you`,
-        detail: `About ${t.etaMinutes} min. You can wait outside; we will message you when 3 are ahead.`,
-      };
-    case "called":
-      return { title: "Please go in now", detail: "The doctor is ready for you." };
-    case "skipped":
-      return { title: "You missed your call", detail: "Please tell the reception you are here. They will put you back in the queue." };
-    case "done":
-      return { title: "Visit complete", detail: "Thank you for visiting." };
-    case "no_show":
-      return { title: "Marked as not present", detail: "Please speak to the reception if you are still here." };
-    default:
-      return { title: "Token cancelled", detail: "You can take a new token from the reception QR." };
-  }
+  prefsToken: string | null;
 }
 
 export function TokenStatusView({ pt }: { pt: string }) {
@@ -66,8 +41,8 @@ export function TokenStatusView({ pt }: { pt: string }) {
     );
   }
   const t = data.token;
-  const h = headline(t);
-  const active = t.status === "waiting" || t.status === "skipped";
+  const h = tokenHeadline(t);
+  const active = t.isToday && (t.status === "waiting" || t.status === "skipped");
 
   return (
     <PublicFrame clinic={data.clinic.name} isDemo={data.clinic.isDemo}>
@@ -93,9 +68,9 @@ export function TokenStatusView({ pt }: { pt: string }) {
       {error ? <ErrorBanner message={error} /> : null}
       <Card padding={4}>
         <MetadataList>
-          <MetadataListItem label="Now with doctor">{t.nowServing ?? "No one yet"}</MetadataListItem>
-          <MetadataListItem label="Waiting in queue">{String(t.waiting)}</MetadataListItem>
-          <MetadataListItem label="Average consultation">{`${t.avgConsultMin} min`}</MetadataListItem>
+          {t.isToday ? <MetadataListItem label="Now with doctor">{t.nowServing ?? "No one"}</MetadataListItem> : null}
+          {t.isToday ? <MetadataListItem label="Waiting in queue">{String(t.waiting)}</MetadataListItem> : null}
+          {t.isToday && t.pace === "moving" ? <MetadataListItem label="Average consultation">{`${t.avgConsultMin} min`}</MetadataListItem> : null}
           <MetadataListItem label="Doctor">{`${data.doctor.name}, ${data.doctor.speciality}`}</MetadataListItem>
         </MetadataList>
       </Card>
@@ -134,10 +109,10 @@ export function TokenStatusView({ pt }: { pt: string }) {
             }}
           />
         ) : null}
-        <Link href={`/m/${data.prefsToken}`}>Manage WhatsApp messages</Link>
+        <MessageChoices prefsToken={data.prefsToken} />
       </HStack>
       <Text type="supporting" color="secondary">
-        This page updates by itself. Estimates use today&apos;s average consultation time and can change if a patient needs more time.
+        This page updates by itself. WhatsApp messages are simulated for now: they are prepared, not sent. An estimate can change if a patient needs more time.
       </Text>
     </PublicFrame>
   );

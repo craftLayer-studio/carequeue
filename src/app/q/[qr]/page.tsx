@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { Banner } from "@astryxdesign/core/Banner";
 import { PublicFrame } from "@/components/PublicFrame";
 import { RegisterForm } from "@/components/patient/RegisterForm";
 import { getDb } from "@/server/db/client";
@@ -16,7 +17,14 @@ export default async function QrPage({ params }: { params: Promise<{ qr: string 
   });
   return (
     <PublicFrame clinic={info.clinic.name} isDemo={info.clinic.isDemo}>
-      <RegisterForm qr={qr} doctors={info.doctors.map((d) => ({ id: d.id, name: d.name, speciality: d.speciality }))} />
+      {info.clinic.isDemo ? (
+        <Banner
+          status="info"
+          title="Demo clinic, open at any hour"
+          description="A real clinic gives QR tokens only around its session times. Use made-up details: other visitors can see them on the staff screens."
+        />
+      ) : null}
+      <RegisterForm qr={qr} doctors={info.doctors.map((d) => ({ id: d.id, name: d.name, speciality: d.speciality, closed: d.tokensClosed }))} />
     </PublicFrame>
   );
 }

@@ -7,12 +7,11 @@ import { Button } from "@astryxdesign/core/Button";
 import { Card } from "@astryxdesign/core/Card";
 import { Center } from "@astryxdesign/core/Center";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
-import { Link } from "@astryxdesign/core/Link";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Heading, Text } from "@astryxdesign/core/Text";
 import { postJson, useLive } from "@/lib/live";
 import { PublicFrame } from "../PublicFrame";
-import { ErrorBanner, StatusBadge } from "../ui";
+import { ErrorBanner, MessageChoices, StatusBadge } from "../ui";
 
 interface ApptStatus {
   now: number;
@@ -20,7 +19,7 @@ interface ApptStatus {
   doctor: { name: string; speciality: string };
   appointment: { status: string; when: string; patientFirstName: string; canCheckIn: boolean; canCancel: boolean };
   tokenLink: string | null;
-  prefsToken: string;
+  prefsToken: string | null;
 }
 
 export function AppointmentView({ pt }: { pt: string }) {
@@ -56,7 +55,7 @@ export function AppointmentView({ pt }: { pt: string }) {
         </VStack>
       </Card>
       {a.canCheckIn ? (
-        <Banner status="info" title="Arrived at the clinic?" description="Check in to join today's queue. Your token and live wait will show on this phone." />
+        <Banner status="info" title="Arrived at the clinic?" description="Check in to join today's queue. Your token and place in line will show on this phone." />
       ) : null}
       <ErrorBanner message={actionError} />
       <HStack gap={3} wrap="wrap">
@@ -92,7 +91,7 @@ export function AppointmentView({ pt }: { pt: string }) {
           />
         ) : null}
       </HStack>
-      <Link href={`/m/${data.prefsToken}`}>Manage WhatsApp messages</Link>
+      <MessageChoices prefsToken={data.prefsToken} />
     </PublicFrame>
   );
 }

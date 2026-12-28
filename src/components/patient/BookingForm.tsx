@@ -84,7 +84,7 @@ export function BookingForm({ qr, doctors }: { qr: string; doctors: DoctorOption
       <VStack gap={5}>
         <VStack gap={1}>
           <Heading level={1}>Book an appointment</Heading>
-          <Text color="secondary">Pick a doctor and a time. Check in when you arrive and you join the queue in your slot order.</Text>
+          <Text color="secondary">Pick a doctor and a time. Check in when you arrive to join the queue.</Text>
         </VStack>
         <RadioList
           label="Doctor"

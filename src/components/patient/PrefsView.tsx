@@ -15,7 +15,6 @@ import { ErrorBanner } from "../ui";
 interface Prefs {
   consent: ConsentState;
   phone: string;
-  names: string[];
 }
 
 /** Patient self-service opt-out. Each change is written to the consent ledger. */
@@ -34,9 +33,9 @@ export function PrefsView({ token }: { token: string }) {
   return (
     <Center role="main" axis="horizontal" paddingInline={4} paddingBlock={6}>
       <VStack gap={4} width="100%" maxWidth={560}>
-        <Heading level={1}>WhatsApp messages from the clinic</Heading>
+        <Heading level={1}>Messages from the clinic</Heading>
         <Text color="secondary">
-          For {data.phone} ({data.names.join(", ")}). Change any choice at any time; it takes effect immediately.
+          For {data.phone}. Change any choice at any time; it takes effect immediately. WhatsApp messages are simulated for now: they are prepared, not sent.
         </Text>
         <Card padding={5}>
           <VStack gap={4}>
@@ -46,7 +45,7 @@ export function PrefsView({ token }: { token: string }) {
                 label={o.purpose === "service" ? "Queue and appointment updates" : o.label.replace(" (optional)", "")}
                 description={
                   o.purpose === "service"
-                    ? "Token, turn alerts, appointment and payment messages. Turning this off means you will not get queue updates on WhatsApp."
+                    ? "Token, turn alerts, appointment and payment messages. If this is off, none is prepared for you. Your token page still works."
                     : o.description
                 }
                 value={data.consent[o.purpose]}
