@@ -7,8 +7,8 @@ export async function GET(request: Request, ctx: { params: Promise<{ token: stri
   return handle(async () => {
     rateLimit(`prefs:${clientIp(request)}`, 30, 60_000);
     const { token } = await ctx.params;
-    const { consent, phone, names } = await prefsByToken(await getDb(), token);
-    return { consent, phone, names };
+    const { consent, phone } = await prefsByToken(await getDb(), token);
+    return { consent, phone };
   });
 }
 

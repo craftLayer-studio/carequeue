@@ -8,7 +8,7 @@
 import { and, eq } from "drizzle-orm";
 import { buildUpiUri, formatINR, tokenLabel } from "@/domain";
 import { appUrl } from "../config";
-import type { Db } from "../db/client";
+import type { Db, Tx } from "../db/client";
 import { payments, patients, tokens } from "../db/schema";
 import type { Actor } from "./auth";
 import { audit, getDoctor, getOrg, requirePermission, type Doctor, type Org } from "./clinic";
@@ -41,15 +41,22 @@ export function upiLinkForPayment(org: Org, payment: Payment, doctor: Doctor): s
   return upiIntentAdapter.paymentLink(org, payment, doctor);
 }
 
+/** Take a token for this transaction, so two taps cannot both collect its fee. */
+async function lockTokenForFee(tx: Tx, orgId: string, tokenId: string) {
+  const [t] = await tx
+    .select()
+    .from(tokens)
+    .where(and(eq(tokens.orgId, orgId), eq(tokens.id, tokenId)))
+    .for("update");
+  if (!t) throw notFound("Token");
+  return t;
+}
+
 /** Start collecting the consultation fee for a token, by UPI (pending) or cash (paid now). */
 export async function collectFee(db: Db, actor: Actor, tokenId: string, method: "upi" | "cash", now = new Date()) {
   requirePermission(actor, "payment:collect");
   return db.transaction(async (tx) => {
-    const [t] = await tx
-      .select()
-      .from(tokens)
-      .where(and(eq(tokens.orgId, actor.orgId), eq(tokens.id, tokenId)));
-    if (!t) throw notFound("Token");
+    const t = await lockTokenForFee(tx, actor.orgId, tokenId);
     if (t.status === "cancelled") throw new StoreError(409, "Token was cancelled");
     const org = await getOrg(tx, actor.orgId);
     const doctor = await getDoctor(tx, actor.orgId, t.doctorId);
@@ -59,6 +66,11 @@ export async function collectFee(db: Db, actor: Actor, tokenId: string, method: 
     let [payment] = await tx.select().from(payments).where(eq(payments.tokenId, t.id));
     if (payment?.status === "paid") throw new StoreError(409, "Fee already collected for this token");
     if (doctor.feePaise <= 0) throw new StoreError(400, "This doctor has no consultation fee set");
+
+    const isSecondTap = method === "upi" && payment?.method === "upi" && payment.amountPaise === doctor.feePaise;
+    if (isSecondTap) {
+      return { paymentId: payment.id, status: payment.status, amount: formatINR(payment.amountPaise), upiLink: upiLinkForPayment(org, payment, doctor) };
+    }
 
     if (!payment) {
       [payment] = await tx
@@ -110,24 +122,21 @@ export async function collectFee(db: Db, actor: Actor, tokenId: string, method: 
 export async function confirmUpi(db: Db, actor: Actor, tokenId: string, now = new Date()) {
   requirePermission(actor, "payment:collect");
   return db.transaction(async (tx) => {
-    const [row] = await tx
-      .select({ payment: payments, token: tokens })
-      .from(payments)
-      .innerJoin(tokens, eq(tokens.id, payments.tokenId))
-      .where(and(eq(payments.orgId, actor.orgId), eq(payments.tokenId, tokenId)));
-    if (!row) throw notFound("Payment");
-    if (row.payment.status === "paid") throw new StoreError(409, "Already marked paid");
-    await tx.update(payments).set({ status: "paid", paidAt: now, collectedBy: actor.staffId }).where(eq(payments.id, row.payment.id));
+    const t = await lockTokenForFee(tx, actor.orgId, tokenId);
+    const [payment] = await tx.select().from(payments).where(eq(payments.tokenId, t.id));
+    if (!payment) throw notFound("Payment");
+    if (payment.status === "paid") throw new StoreError(409, "Already marked paid");
+    await tx.update(payments).set({ status: "paid", paidAt: now, collectedBy: actor.staffId }).where(eq(payments.id, payment.id));
     const org = await getOrg(tx, actor.orgId);
-    const doctor = await getDoctor(tx, actor.orgId, row.token.doctorId);
-    const [patient] = await tx.select().from(patients).where(eq(patients.id, row.token.patientId));
+    const doctor = await getDoctor(tx, actor.orgId, t.doctorId);
+    const [patient] = await tx.select().from(patients).where(eq(patients.id, t.patientId));
     await sendTemplate(tx, actor.orgId, patient.contactId, "payment_receipt", {
       clinic: org.name,
       patient: patient.name,
-      token: tokenLabel(doctor.tokenPrefix, row.token.number),
-      amount: formatINR(row.payment.amountPaise),
+      token: tokenLabel(doctor.tokenPrefix, t.number),
+      amount: formatINR(payment.amountPaise),
     });
-    await audit(tx, actor, actor.orgId, "payment.confirm_upi", "payment", row.payment.id, null, now);
+    await audit(tx, actor, actor.orgId, "payment.confirm_upi", "payment", payment.id, null, now);
     return { status: "paid" as const };
   });
 }

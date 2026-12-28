@@ -1,5 +1,5 @@
 import { and, asc, eq } from "drizzle-orm";
-import { can, type Permission } from "@/domain";
+import { can, tokensClosedMessage, tokenWindow, type DoctorSchedule, type Permission } from "@/domain";
 import type { Tx } from "../db/client";
 import { auditLog, doctors, orgs } from "../db/schema";
 import type { Actor } from "./auth";
@@ -37,6 +37,32 @@ export async function getDoctor(tx: Tx, orgId: string, doctorId: string): Promis
     .where(and(eq(doctors.orgId, orgId), eq(doctors.id, doctorId)));
   if (!d) throw notFound("Doctor");
   return d;
+}
+
+/**
+ * Take the doctor's queue for this transaction. Every new number, call and status change holds this
+ * lock, so two at the same moment run one after the other. Readers do not wait.
+ */
+export async function lockDoctor(tx: Tx, orgId: string, doctorId: string): Promise<Doctor> {
+  const [d] = await tx
+    .select()
+    .from(doctors)
+    .where(and(eq(doctors.orgId, orgId), eq(doctors.id, doctorId)))
+    .for("no key update");
+  if (!d) throw notFound("Doctor");
+  return d;
+}
+
+export const scheduleOf = (d: Doctor): DoctorSchedule => ({ sessions: d.sessions, slotMinutes: d.slotMinutes, weeklyOff: d.weeklyOff });
+
+/**
+ * Why a patient cannot take a token by themselves now, or null when they can. The demo clinic is
+ * open at any hour, so visitors can try it; its pages say so.
+ */
+export function tokensClosed(org: Org, doctor: Doctor, now: Date): string | null {
+  if (org.isDemo) return null;
+  const window = tokenWindow(scheduleOf(doctor), now);
+  return window.isOpen ? null : tokensClosedMessage(doctor.name, window, now);
 }
 
 /** Public, non-sensitive view of a doctor for patient pages. */

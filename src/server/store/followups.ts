@@ -1,5 +1,5 @@
 /**
- * Follow-up dates (set by the practitioner), reminder runs, review requests and clinic notices.
+ * Follow-up dates (set by the practitioner), reminder runs and clinic notices.
  * Every send goes through `sendTemplate`, which checks the purpose-specific consent.
  */
 import { and, asc, desc, eq, gte, inArray, isNull, lt } from "drizzle-orm";
@@ -18,7 +18,7 @@ import {
 } from "@/domain";
 import { appUrl } from "../config";
 import type { Db } from "../db/client";
-import { appointments, consentRecords, contacts, doctors, followUps, outbox, patients, tokens } from "../db/schema";
+import { appointments, consentRecords, contacts, doctors, followUps, orgs, outbox, patients } from "../db/schema";
 import type { Actor } from "./auth";
 import { audit, getDoctor, getOrg, requirePermission } from "./clinic";
 import { StoreError, forbidden, notFound } from "./errors";
@@ -39,7 +39,8 @@ export async function setFollowUp(db: Db, actor: Actor, patientId: string, docto
     const [p] = await tx
       .select()
       .from(patients)
-      .where(and(eq(patients.orgId, actor.orgId), eq(patients.id, patientId)));
+      .where(and(eq(patients.orgId, actor.orgId), eq(patients.id, patientId)))
+      .for("no key update");
     if (!p) throw notFound("Patient");
     // One open follow-up per patient per doctor: replace the previous one.
     await tx
@@ -99,6 +100,8 @@ export async function listFollowUps(db: Db, actor: Actor) {
 export async function sendDueReminders(db: Db, actor: Actor, now = new Date()) {
   requirePermission(actor, "reminders:send");
   return db.transaction(async (tx) => {
+    // One run at a time per clinic, so two taps do not prepare the same reminder twice.
+    await tx.select({ id: orgs.id }).from(orgs).where(eq(orgs.id, actor.orgId)).for("no key update");
     const org = await getOrg(tx, actor.orgId);
     let sent = 0;
     let skipped = 0;
@@ -151,43 +154,6 @@ export async function sendDueReminders(db: Db, actor: Actor, now = new Date()) {
       await tx.update(appointments).set({ reminderSentAt: now }).where(eq(appointments.id, r.a.id));
     }
     await audit(tx, actor, actor.orgId, "reminders.run", "org", actor.orgId, null, now);
-    return { sent, skippedNoConsent: skipped };
-  });
-}
-
-/** Ask today's seen patients (who opted in to clinic news) for a Google review. */
-export async function sendReviewRequests(db: Db, actor: Actor, now = new Date()) {
-  requirePermission(actor, "settings:manage");
-  return db.transaction(async (tx) => {
-    const org = await getOrg(tx, actor.orgId);
-    if (!org.reviewUrl) throw new StoreError(400, "Add your Google review link in settings first");
-    const seen = await tx
-      .select({ p: patients })
-      .from(tokens)
-      .innerJoin(patients, eq(patients.id, tokens.patientId))
-      .where(and(eq(tokens.orgId, actor.orgId), eq(tokens.day, istDay(now)), eq(tokens.status, "done")));
-    const already = new Set(
-      (
-        await tx
-          .select({ contactId: outbox.contactId })
-          .from(outbox)
-          .where(and(eq(outbox.orgId, actor.orgId), eq(outbox.template, "review_request"), gte(outbox.createdAt, istDayStart(istDay(now)))))
-      ).map((r) => r.contactId),
-    );
-    let sent = 0;
-    let skipped = 0;
-    for (const { p } of seen) {
-      if (already.has(p.contactId)) continue;
-      already.add(p.contactId);
-      const consent = await consentFor(tx, actor.orgId, p.contactId);
-      if (!consent.marketing) {
-        skipped += 1;
-        continue;
-      }
-      await sendTemplate(tx, actor.orgId, p.contactId, "review_request", { clinic: org.name, patient: p.name, link: org.reviewUrl });
-      sent += 1;
-    }
-    await audit(tx, actor, actor.orgId, "reviews.request", "org", actor.orgId, null, now);
     return { sent, skippedNoConsent: skipped };
   });
 }

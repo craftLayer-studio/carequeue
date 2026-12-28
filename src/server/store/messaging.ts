@@ -4,7 +4,7 @@
  * table and makes no network call.
  */
 import { and, eq } from "drizzle-orm";
-import { currentConsent, renderMessage, TEMPLATE_PURPOSE, waMeLink, type ConsentPurpose, type MessageVars, type Template } from "@/domain";
+import { currentConsent, purposesOnFile, renderMessage, TEMPLATE_PURPOSE, waMeLink, type ConsentPurpose, type MessageVars, type Template } from "@/domain";
 import { appUrl } from "../config";
 import type { Tx } from "../db/client";
 import { consentRecords, contacts, outbox } from "../db/schema";
@@ -49,12 +49,20 @@ export function setMessagingAdapter(a: MessagingAdapter) {
   adapter = a;
 }
 
-export async function consentFor(tx: Tx, orgId: string, contactId: string) {
+async function consentRows(tx: Tx, orgId: string, contactId: string) {
   const rows = await tx
     .select({ purpose: consentRecords.purpose, granted: consentRecords.granted, at: consentRecords.at })
     .from(consentRecords)
     .where(and(eq(consentRecords.orgId, orgId), eq(consentRecords.contactId, contactId)));
-  return currentConsent(rows as { purpose: ConsentPurpose; granted: boolean; at: Date }[]);
+  return rows as { purpose: ConsentPurpose; granted: boolean; at: Date }[];
+}
+
+export async function consentFor(tx: Tx, orgId: string, contactId: string) {
+  return currentConsent(await consentRows(tx, orgId, contactId));
+}
+
+export async function answeredPurposes(tx: Tx, orgId: string, contactId: string): Promise<Set<ConsentPurpose>> {
+  return purposesOnFile(await consentRows(tx, orgId, contactId));
 }
 
 /**

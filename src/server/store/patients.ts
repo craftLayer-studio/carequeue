@@ -6,6 +6,7 @@
 import { and, desc, eq, ilike, inArray, or } from "drizzle-orm";
 import {
   can,
+  CONSENT_PURPOSES,
   consentChanges,
   istDay,
   maskPhone,
@@ -24,7 +25,7 @@ import type { Actor } from "./auth";
 import { audit, requirePermission } from "./clinic";
 import { StoreError, notFound } from "./errors";
 import { newId, randomToken } from "./ids";
-import { consentFor } from "./messaging";
+import { answeredPurposes, consentFor } from "./messaging";
 
 export type Patient = typeof patients.$inferSelect;
 export type Contact = typeof contacts.$inferSelect;
@@ -38,6 +39,9 @@ export interface ConsentChoices {
 /**
  * Find or create the contact and patient for a registration, and record consent choices.
  * Service consent is required: the queue cannot run without processing these details.
+ *
+ * On a public page the phone proves nothing, so the form only adds: a saved age stays as it is, and
+ * a message choice is recorded only where the number has none on file. Staff ask in person.
  */
 export async function registerPatient(
   tx: Tx,
@@ -71,21 +75,24 @@ export async function registerPatient(
     }
   }
 
+  const isStaff = channel === "staff";
   const key = nameKey(reg.name);
-  let [patient] = await tx
-    .select()
-    .from(patients)
-    .where(and(eq(patients.orgId, orgId), eq(patients.contactId, contact.id), eq(patients.nameKey, key)));
+  const samePatient = and(eq(patients.orgId, orgId), eq(patients.contactId, contact.id), eq(patients.nameKey, key));
+  let [patient] = await tx.select().from(patients).where(samePatient);
   if (!patient) {
     [patient] = await tx
       .insert(patients)
       .values({ id: newId("pat"), orgId, contactId: contact.id, name: reg.name, nameKey: key, age: reg.age, createdAt: now })
+      .onConflictDoNothing()
       .returning();
-  } else if (patient.age !== reg.age) {
+    if (!patient) [patient] = await tx.select().from(patients).where(samePatient);
+  } else if (isStaff && patient.age !== reg.age) {
     [patient] = await tx.update(patients).set({ age: reg.age }).where(eq(patients.id, patient.id)).returning();
   }
 
-  await recordConsent(tx, orgId, contact.id, choices, channel, now, true);
+  const answered = isStaff ? new Set<string>() : await answeredPurposes(tx, orgId, contact.id);
+  const toRecord = Object.fromEntries(CONSENT_PURPOSES.filter((p) => !answered.has(p)).map((p) => [p, choices[p]]));
+  await recordConsent(tx, orgId, contact.id, toRecord, channel, now, true);
   return { contact, patient, registration: reg };
 }
 
@@ -227,13 +234,20 @@ export async function viewPatient(tx: Tx, actor: Actor, patientId: string, ip: s
   };
 }
 
+/**
+ * The link to a number's message choices, only for the registration that first saved the number.
+ * Anyone can type a phone that is on file, and the link would let them change its owner's choices.
+ */
+export function prefsTokenFor(contact: Contact, registeredAt: Date): string | null {
+  return contact.createdAt.getTime() === registeredAt.getTime() ? contact.prefsToken : null;
+}
+
 /** Patient self-service: current choices for the "manage messages" page (no login, random token). */
 export async function prefsByToken(tx: Tx, prefsToken: string) {
   const [contact] = await tx.select().from(contacts).where(eq(contacts.prefsToken, prefsToken));
   if (!contact) throw notFound("Link");
   const consent = await consentFor(tx, contact.orgId, contact.id);
-  const names = await tx.select({ name: patients.name }).from(patients).where(eq(patients.contactId, contact.id));
-  return { contact, consent, phone: maskPhone(contact.phone), names: names.map((n) => n.name) };
+  return { contact, consent, phone: maskPhone(contact.phone) };
 }
 
 export async function updatePrefsByToken(tx: Tx, prefsToken: string, desired: Partial<ConsentState>, now = new Date()) {

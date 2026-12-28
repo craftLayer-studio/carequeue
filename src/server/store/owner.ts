@@ -112,7 +112,7 @@ export async function settings(db: Db, actor: Actor) {
   const docs = await listDoctors(db, actor.orgId, false);
   const team = await db.select().from(staff).where(eq(staff.orgId, actor.orgId));
   return {
-    clinic: { name: org.name, city: org.city, address: org.address, phone: org.phone, upiVpa: org.upiVpa, upiPayee: org.upiPayee, reviewUrl: org.reviewUrl ?? "", isDemo: org.isDemo },
+    clinic: { name: org.name, city: org.city, address: org.address, phone: org.phone, upiVpa: org.upiVpa, upiPayee: org.upiPayee, isDemo: org.isDemo },
     doctors: docs.map((d) => ({
       id: d.id,
       name: d.name,
@@ -133,14 +133,13 @@ export async function settings(db: Db, actor: Actor) {
 export async function updateClinic(
   db: Db,
   actor: Actor,
-  patch: { name: string; address: string; upiVpa: string; upiPayee: string; reviewUrl: string | null },
+  patch: { name: string; address: string; upiVpa: string; upiPayee: string },
 ) {
   requirePermission(actor, "settings:manage");
   if (!isValidVpa(patch.upiVpa)) throw new StoreError(400, "Enter a valid UPI ID, e.g. clinic@okbank");
-  if (patch.reviewUrl && !/^https:\/\/[^\s]+$/.test(patch.reviewUrl)) throw new StoreError(400, "Review link must start with https://");
   await db
     .update(orgs)
-    .set({ name: patch.name, address: patch.address, upiVpa: patch.upiVpa, upiPayee: patch.upiPayee, reviewUrl: patch.reviewUrl })
+    .set({ name: patch.name, address: patch.address, upiVpa: patch.upiVpa, upiPayee: patch.upiPayee })
     .where(eq(orgs.id, actor.orgId));
   await audit(db, actor, actor.orgId, "settings.clinic", "org", actor.orgId);
   return { ok: true };

@@ -66,7 +66,6 @@ export async function seedDemo(db: Db, now = new Date()): Promise<{ qrToken: str
       upiVpa: "sukoon.demo@okdemo",
       upiPayee: "Sukoon Family Clinic Demo",
       qrToken,
-      reviewUrl: "https://example.com/demo-review",
       isDemo: true,
       createdAt: new Date(now.getTime() - 30 * 86_400_000),
     });
@@ -229,6 +228,7 @@ export async function seedDemo(db: Db, now = new Date()): Promise<{ qrToken: str
             doctor: d.name,
             token: tokenLabel(d.tokenPrefix, n),
             link: `${appUrl()}/s/${publicToken}`,
+            optOutLink: `${appUrl()}/m/${person.prefs}`,
           }),
           status: "sent",
           adapter: "simulated-whatsapp",

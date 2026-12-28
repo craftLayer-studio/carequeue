@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
-import { istDateTime, type Registration } from "@/domain";
+import { istDateTime } from "@/domain";
 import { createMemoryDb } from "../db/pglite";
 import type { Db } from "../db/types";
 import * as s from "../db/schema";
@@ -18,7 +18,6 @@ import {
   joinFromQr,
   listAudit,
   prefsByToken,
-  requestOtp,
   searchPatients,
   sendClinicNotice,
   sendDueReminders,
@@ -26,63 +25,18 @@ import {
   staffQueues,
   tokenStatus,
   updatePrefsByToken,
-  verifyOtp,
   viewPatient,
-  type Actor,
 } from "./index";
-
-// Tuesday 24 Nov 2026, 10:00 IST
-const NOW = istDateTime("2026-11-24", "10:00");
-const later = (min: number) => new Date(NOW.getTime() + min * 60_000);
-
-const ALL = { service: true, reminders: true, marketing: true };
-const SERVICE_ONLY = { service: true, reminders: false, marketing: false };
-
-function reg(name: string, phone: string, age = 40): Registration {
-  return { name, phone, age, reason: null };
-}
+import { ALL, NOW, SERVICE_ONLY, clinicActors, later, reg, setupClinic } from "./test-clinic";
 
 let db: Db;
 let qr: string;
-const actors = {} as Record<"owner" | "recep" | "doctor" | "physio" | "asst", Actor>;
-
-async function setupClinic(database: Db, orgId: string, phoneBase: number) {
-  const qrToken = `qr-${orgId}-0123456789abcdef`;
-  await database.insert(s.orgs).values({
-    id: orgId,
-    name: `Test Clinic ${orgId}`,
-    kind: "opd",
-    city: "Pune",
-    address: "1 Test Road",
-    phone: "+917000000100",
-    upiVpa: "test.clinic@okdemo",
-    upiPayee: "Test Clinic",
-    qrToken,
-    reviewUrl: "https://example.com/review",
-  });
-  await database.insert(s.doctors).values([
-    { id: `${orgId}_gp`, orgId, name: "Dr. Neha Joshi", qualification: "MBBS", speciality: "GP", registrationNo: "MMC-1", tokenPrefix: "A", feePaise: 50000, avgConsultMin: 8, slotMinutes: 15, sessions: "09:00-13:00", weeklyOff: 0 },
-    { id: `${orgId}_pt`, orgId, name: "Dr. Om Patil", qualification: "BPT", speciality: "Physio", registrationNo: "PT-1", tokenPrefix: "P", feePaise: 70000, avgConsultMin: 20, slotMinutes: 30, sessions: "10:00-12:00", weeklyOff: 0 },
-  ]);
-  const p = (n: number) => `+9170000${String(phoneBase + n).padStart(5, "0")}`;
-  await database.insert(s.staff).values([
-    { id: `${orgId}_owner`, orgId, name: "Owner", phone: p(1), role: "owner" },
-    { id: `${orgId}_recep`, orgId, name: "Reception", phone: p(2), role: "receptionist" },
-    { id: `${orgId}_doc`, orgId, name: "Dr. Neha Joshi", phone: p(3), role: "doctor", doctorId: `${orgId}_gp` },
-    { id: `${orgId}_physio`, orgId, name: "Dr. Om Patil", phone: p(4), role: "doctor", doctorId: `${orgId}_pt` },
-    { id: `${orgId}_asst`, orgId, name: "Assistant", phone: p(5), role: "assistant" },
-  ]);
-  return qrToken;
-}
+let actors: Awaited<ReturnType<typeof clinicActors>>;
 
 beforeEach(async () => {
   db = await createMemoryDb();
   qr = await setupClinic(db, "org_t", 90000);
-  actors.owner = (await actorForStaff(db, "org_t_owner"))!;
-  actors.recep = (await actorForStaff(db, "org_t_recep"))!;
-  actors.doctor = (await actorForStaff(db, "org_t_doc"))!;
-  actors.physio = (await actorForStaff(db, "org_t_physio"))!;
-  actors.asst = (await actorForStaff(db, "org_t_asst"))!;
+  actors = await clinicActors(db, "org_t");
 });
 
 async function outboxFor(template: string) {
@@ -93,7 +47,7 @@ describe("QR self-registration and live status", () => {
   it("issues a token, records consent and sends the WhatsApp link", async () => {
     const { publicToken } = await joinFromQr(db, qr, { doctorId: "org_t_gp", registration: reg("Ramesh Verma", "98765 43210", 62), consent: { service: true, reminders: true, marketing: false } }, NOW);
     const status = await tokenStatus(db, publicToken, NOW);
-    expect(status.token).toMatchObject({ label: "A-01", status: "waiting", ahead: 0, etaMinutes: 0 });
+    expect(status.token).toMatchObject({ label: "A-01", status: "waiting", ahead: 0, etaMinutes: null });
     expect(JSON.stringify(status)).not.toContain("98765");
 
     const consents = await db.select().from(s.consentRecords);
@@ -112,11 +66,10 @@ describe("QR self-registration and live status", () => {
     await expect(joinFromQr(db, "wrong", { doctorId: "org_t_gp", registration: reg("Asha", "9876500001"), consent: ALL }, NOW)).rejects.toThrow(/not found/);
   });
 
-  it("returns the same token if the patient scans twice, and keeps family members separate", async () => {
+  it("gives one token per patient, and keeps family members separate", async () => {
     const a = await joinFromQr(db, qr, { doctorId: "org_t_gp", registration: reg("Asha Rao", "9876500001"), consent: ALL }, NOW);
-    const b = await joinFromQr(db, qr, { doctorId: "org_t_gp", registration: reg("asha  rao", "9876500001"), consent: ALL }, later(1));
+    await expect(joinFromQr(db, qr, { doctorId: "org_t_gp", registration: reg("asha  rao", "9876500001"), consent: ALL }, later(1))).rejects.toThrow(/already have a token/);
     const c = await joinFromQr(db, qr, { doctorId: "org_t_gp", registration: reg("Aarav Rao", "9876500001", 6), consent: ALL }, later(2));
-    expect(b.publicToken).toBe(a.publicToken);
     expect(c.publicToken).not.toBe(a.publicToken);
     expect(await db.select().from(s.contacts)).toHaveLength(1);
     expect(await db.select().from(s.patients)).toHaveLength(2);
@@ -128,15 +81,20 @@ describe("QR self-registration and live status", () => {
       tokens.push((await joinFromQr(db, qr, { doctorId: "org_t_gp", registration: reg(`Patient ${"ABCDE"[i]}`, `98765000${10 + i}`), consent: SERVICE_ONLY }, later(i))).publicToken);
     }
     let last = await tokenStatus(db, tokens[4], later(5));
-    expect(last.token).toMatchObject({ ahead: 4, etaMinutes: 32 });
-    expect(await outboxFor("turn_next")).toHaveLength(1);
-    expect(await outboxFor("turn_three_ahead")).toHaveLength(3);
+    expect(last.token).toMatchObject({ ahead: 4, etaMinutes: null, pace: "not_started" });
+    expect(await outboxFor("turn_next")).toHaveLength(0);
+    expect(await outboxFor("turn_three_ahead")).toHaveLength(0);
 
     await callNext(db, actors.recep, "org_t_gp", later(6));
     last = await tokenStatus(db, tokens[4], later(8));
     expect(last.token).toMatchObject({ ahead: 3, nowServing: "A-01", etaMinutes: 3 * 8 + 6 });
+    expect(await outboxFor("turn_next")).toHaveLength(1);
+    const near = (await outboxFor("turn_three_ahead")).map((m) => /token (A-\d+), (\d patients? (?:is|are)) ahead/.exec(m.body)!.slice(1));
+    expect(near.sort()).toEqual([["A-03", "1 patient is"], ["A-04", "2 patients are"], ["A-05", "3 patients are"]]);
+
+    await callNext(db, actors.recep, "org_t_gp", later(14));
     expect(await outboxFor("turn_next")).toHaveLength(2);
-    expect(await outboxFor("turn_three_ahead")).toHaveLength(4);
+    expect(await outboxFor("turn_three_ahead")).toHaveLength(3);
   });
 });
 
@@ -300,24 +258,6 @@ describe("follow-ups, reminders and consent", () => {
     await expect(sendClinicNotice(db, actors.owner, "Flat 20% off on all consultations this week", true, NOW)).rejects.toThrow(/offers/);
     await expect(sendClinicNotice(db, actors.recep, "Free eye check-up camp on Sunday 10 am to 1 pm.", true, NOW)).rejects.toThrow(/permission/);
     expect(await sendClinicNotice(db, actors.owner, "Free eye check-up camp on Sunday 10 am to 1 pm.", true, NOW)).toEqual({ sent: 1, audience: 2 });
-  });
-});
-
-describe("staff sign-in", () => {
-  it("signs in with a one-time code and rejects wrong or reused codes", async () => {
-    expect(await requestOtp(db, "9999999999", NOW)).toEqual({ demoCode: null });
-    const { demoCode } = await requestOtp(db, "70000 90002", NOW);
-    expect(demoCode).toMatch(/^\d{6}$/);
-    const wrong = demoCode === "000000" ? "111111" : "000000";
-    await expect(verifyOtp(db, "7000090002", wrong, NOW)).rejects.toThrow(/wrong/);
-    const actor = await verifyOtp(db, "7000090002", demoCode!, NOW);
-    expect(actor).toMatchObject({ role: "receptionist", orgId: "org_t" });
-    await expect(verifyOtp(db, "7000090002", demoCode!, NOW)).rejects.toThrow(/wrong/);
-  });
-
-  it("expires codes", async () => {
-    const { demoCode } = await requestOtp(db, "7000090002", NOW);
-    await expect(verifyOtp(db, "7000090002", demoCode!, later(6))).rejects.toThrow(/expired/);
   });
 });
 

@@ -1,7 +1,7 @@
 /**
  * Appointment booking per doctor (public, from the clinic link) and check-in on arrival.
  */
-import { and, asc, eq, gte, inArray, lt, ne } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, lt, ne, type SQL } from "drizzle-orm";
 import {
   addDays,
   bookableDays,
@@ -12,7 +12,6 @@ import {
   istDayStart,
   slotsFor,
   tokenLabel,
-  type DoctorSchedule,
   type IsoDay,
   type RegistrationInput,
 } from "@/domain";
@@ -20,14 +19,12 @@ import { appUrl } from "../config";
 import type { Db, Tx } from "../db/client";
 import { appointments, contacts, doctors, patients, tokens } from "../db/schema";
 import type { Actor } from "./auth";
-import { audit, getDoctor, getOrg, getOrgByQr, listDoctors, publicDoctor, publicOrg, requirePermission, type Doctor } from "./clinic";
+import { audit, getDoctor, getOrg, getOrgByQr, listDoctors, lockDoctor, publicDoctor, publicOrg, requirePermission, scheduleOf, tokensClosed } from "./clinic";
 import { StoreError, notFound } from "./errors";
 import { newId, randomToken } from "./ids";
 import { sendTemplate } from "./messaging";
-import { phoneFor, registerPatient, type ConsentChoices } from "./patients";
-import { issueToken, statusLink } from "./queue";
-
-const scheduleOf = (d: Doctor): DoctorSchedule => ({ sessions: d.sessions, slotMinutes: d.slotMinutes, weeklyOff: d.weeklyOff });
+import { phoneFor, prefsTokenFor, registerPatient, type ConsentChoices } from "./patients";
+import { ALREADY_IN_LINE, assertTakingTokens, issueToken, statusLink } from "./queue";
 
 export function appointmentLink(publicToken: string) {
   return `${appUrl()}/a/${publicToken}`;
@@ -51,13 +48,13 @@ async function bookedStarts(tx: Tx, orgId: string, doctorId: string, day: IsoDay
   return rows.map((r) => r.startsAt);
 }
 
-/** Clinic and doctors for the public booking page. */
+/** Clinic and doctors for the public token and booking pages. `tokensClosed` says why no token can be taken now. */
 export async function bookingInfo(db: Db, qrToken: string, now = new Date()) {
   const org = await getOrgByQr(db, qrToken);
   const docs = await listDoctors(db, org.id);
   return {
     clinic: publicOrg(org),
-    doctors: docs.map((d) => ({ ...publicDoctor(d), days: bookableDays(scheduleOf(d), now) })),
+    doctors: docs.map((d) => ({ ...publicDoctor(d), days: bookableDays(scheduleOf(d), now), tokensClosed: tokensClosed(org, d, now) })),
   };
 }
 
@@ -79,7 +76,7 @@ export async function bookAppointment(
   try {
     return await db.transaction(async (tx) => {
       const org = await getOrgByQr(tx, qrToken);
-      const doctor = await getDoctor(tx, org.id, input.doctorId);
+      const doctor = await lockDoctor(tx, org.id, input.doctorId);
       if (!doctor.active) throw new StoreError(400, "This doctor is not taking bookings");
       const booked = await bookedStarts(tx, org.id, doctor.id, istDay(input.startsAt));
       if (!isBookable(scheduleOf(doctor), input.startsAt, booked, now)) throw new StoreError(409, "That time is no longer available. Pick another slot.");
@@ -137,8 +134,15 @@ export async function appointmentStatus(db: Db, publicToken: string, now = new D
       canCancel: a.status === "booked" && a.startsAt.getTime() > now.getTime(),
     },
     tokenLink: t ? `/s/${t.publicToken}` : null,
-    prefsToken: c.prefsToken,
+    prefsToken: prefsTokenFor(c, a.createdAt),
   };
+}
+
+/** Take an appointment for this transaction, so a second tap reads the status the first one left. */
+async function lockAppointment(tx: Tx, where: SQL | undefined) {
+  const [a] = await tx.select().from(appointments).where(where).for("update");
+  if (!a) throw notFound("Appointment");
+  return a;
 }
 
 async function checkInTx(tx: Tx, a: typeof appointments.$inferSelect, now: Date) {
@@ -157,19 +161,24 @@ async function checkInTx(tx: Tx, a: typeof appointments.$inferSelect, now: Date)
 /** Patient checks in on arrival (scan at reception, then tap check-in): joins the queue. */
 export async function checkInByPatient(db: Db, publicToken: string, now = new Date()) {
   return db.transaction(async (tx) => {
-    const [a] = await tx.select().from(appointments).where(eq(appointments.publicToken, publicToken));
-    if (!a) throw notFound("Appointment");
+    const a = await lockAppointment(tx, eq(appointments.publicToken, publicToken));
+    if (a.status === "booked" && istDay(a.startsAt) === istDay(now)) {
+      assertTakingTokens(await getOrg(tx, a.orgId), await getDoctor(tx, a.orgId, a.doctorId), now);
+    }
     const token = await checkInTx(tx, a, now);
+    // A token from an earlier registration belongs to whoever took it: anyone can book in that patient's name.
+    if (token.appointmentId !== a.id) throw new StoreError(409, ALREADY_IN_LINE);
     return { statusPath: `/s/${token.publicToken}` };
   });
 }
 
 export async function cancelAppointmentByPatient(db: Db, publicToken: string) {
-  const [a] = await db.select().from(appointments).where(eq(appointments.publicToken, publicToken));
-  if (!a) throw notFound("Appointment");
-  if (a.status !== "booked") throw new StoreError(409, "This appointment is not active");
-  await db.update(appointments).set({ status: "cancelled" }).where(eq(appointments.id, a.id));
-  return { ok: true };
+  return db.transaction(async (tx) => {
+    const a = await lockAppointment(tx, eq(appointments.publicToken, publicToken));
+    if (a.status !== "booked") throw new StoreError(409, "This appointment is not active");
+    await tx.update(appointments).set({ status: "cancelled" }).where(eq(appointments.id, a.id));
+    return { ok: true };
+  });
 }
 
 /** Staff: check in, cancel or mark no-show. */
@@ -182,11 +191,7 @@ export async function staffAppointmentAction(
 ) {
   requirePermission(actor, "appointment:manage");
   return db.transaction(async (tx) => {
-    const [a] = await tx
-      .select()
-      .from(appointments)
-      .where(and(eq(appointments.orgId, actor.orgId), eq(appointments.id, appointmentId)));
-    if (!a) throw notFound("Appointment");
+    const a = await lockAppointment(tx, and(eq(appointments.orgId, actor.orgId), eq(appointments.id, appointmentId)));
     if (actor.role === "doctor" && actor.doctorId !== a.doctorId) throw new StoreError(403, "Doctors can manage only their own appointments");
     if (action === "check_in") {
       const token = await checkInTx(tx, a, now);
