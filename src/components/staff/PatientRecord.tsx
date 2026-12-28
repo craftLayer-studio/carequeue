@@ -10,6 +10,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Spinner } from "@astryxdesign/core/Spinner";
+import { Switch } from "@astryxdesign/core/Switch";
 import { Table } from "@astryxdesign/core/Table";
 import { Heading, Text } from "@astryxdesign/core/Text";
 import { ToggleButton } from "@astryxdesign/core/ToggleButton";
@@ -36,12 +37,19 @@ interface PatientRecordData {
 
 const PRESETS = [7, 14, 30, 90];
 
-export function PatientRecord({ id, canSetFollowUp, doctors }: { id: string; canSetFollowUp: boolean; doctors: { id: string; name: string }[] }) {
+const CHOICES: { purpose: keyof ConsentState; label: string }[] = [
+  { purpose: "service", label: "Visit updates" },
+  { purpose: "reminders", label: "Follow-up reminders" },
+  { purpose: "marketing", label: "Clinic news" },
+];
+
+export function PatientRecord({ id, canSetFollowUp, canChangeConsent, doctors }: { id: string; canSetFollowUp: boolean; canChangeConsent: boolean; doctors: { id: string; name: string }[] }) {
   const { data, error, status, refresh } = useLive<PatientRecordData>(`/api/staff/patients/${id}`, null);
   const [doctorId, setDoctorId] = useState(doctors[0]?.id ?? "");
   const [days, setDays] = useState(14);
   const [msg, setMsg] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [consentError, setConsentError] = useState<string | null>(null);
 
   if (!data) return status === 404 ? <Banner status="error" title="Patient not found" /> : error ? <ErrorBanner message={error} /> : <Spinner label="Loading" />;
   const due = addDays(istDay(data.now), days);
@@ -65,12 +73,34 @@ export function PatientRecord({ id, canSetFollowUp, doctors }: { id: string; can
           <VStack gap={3}>
             <Heading level={2}>Consent</Heading>
             <MetadataList>
-              <MetadataListItem label="Visit updates">{data.consent.service ? "Yes" : "No"}</MetadataListItem>
-              <MetadataListItem label="Follow-up reminders">{data.consent.reminders ? "Yes" : "No"}</MetadataListItem>
-              <MetadataListItem label="Clinic news">{data.consent.marketing ? "Yes" : "No"}</MetadataListItem>
+              {CHOICES.map((c) => (
+                <MetadataListItem key={c.purpose} label={c.label}>{data.consent[c.purpose] ? "Yes" : "No"}</MetadataListItem>
+              ))}
               <MetadataListItem label="Patient since">{formatIstDay(data.patient.since)}</MetadataListItem>
               <MetadataListItem label="Same mobile">{data.family.length ? data.family.map((f) => `${f.name} (${f.age})`).join(", ") : "No one else"}</MetadataListItem>
             </MetadataList>
+            {canChangeConsent ? (
+              <VStack gap={2}>
+                <Text type="supporting" color="secondary">Change a choice only when the patient asks for it. It counts for everyone on this mobile number.</Text>
+                {CHOICES.map((c) => (
+                  <Switch
+                    key={c.purpose}
+                    label={c.label}
+                    value={data.consent[c.purpose]}
+                    changeAction={async (checked) => {
+                      setConsentError(null);
+                      try {
+                        await postJson(`/api/staff/patients/${id}/consent`, { [c.purpose]: checked });
+                        refresh();
+                      } catch (e) {
+                        setConsentError((e as Error).message);
+                      }
+                    }}
+                  />
+                ))}
+                <ErrorBanner message={consentError} />
+              </VStack>
+            ) : null}
           </VStack>
         </Card>
         <Card padding={4}>

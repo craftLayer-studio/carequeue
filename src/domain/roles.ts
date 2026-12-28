@@ -13,6 +13,7 @@ export type Permission =
   | "queue:operate"
   | "patient:view"
   | "patient:viewFullPhone"
+  | "patient:consent"
   | "payment:collect"
   | "followup:set"
   | "reminders:send"
@@ -26,6 +27,7 @@ const GRANTS: Record<Role, readonly Permission[]> = {
   owner: [
     "queue:operate",
     "patient:view",
+    "patient:consent",
     "payment:collect",
     "followup:set",
     "reminders:send",
@@ -39,6 +41,7 @@ const GRANTS: Record<Role, readonly Permission[]> = {
     "queue:operate",
     "patient:view",
     "patient:viewFullPhone",
+    "patient:consent",
     "payment:collect",
     "reminders:send",
     "appointment:manage",

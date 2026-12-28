@@ -17,7 +17,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
     .map((d) => ({ id: d.id, name: d.name }));
   return (
     <StaffShell actor={shell} current="/staff/patients">
-      <PatientRecord id={id} canSetFollowUp={can(actor.role, "followup:set")} doctors={doctors} />
+      <PatientRecord id={id} canSetFollowUp={can(actor.role, "followup:set")} canChangeConsent={can(actor.role, "patient:consent")} doctors={doctors} />
     </StaffShell>
   );
 }

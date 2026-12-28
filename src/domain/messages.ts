@@ -112,7 +112,7 @@ export function noticeProblems(text: string): string[] {
   if (/\b(cure|guarantee|diagnos|prescri|dose|dosage|tablet|medicine for)\b/i.test(t)) {
     problems.push("Clinic notices cannot contain medical claims or treatment advice");
   }
-  if (/\b(review us|rate us|google reviews?|testimonials?|(leave|write|give|post)( us)? an? (\w+ )?(review|rating))\b/i.test(t)) {
+  if (/\b(review (us|our)|rate (us|our)|google reviews?|testimonials?|(leave|write|give|post)( us)? an? (\w+ )?(review|rating))\b/i.test(t)) {
     problems.push("Clinic notices cannot ask patients for public reviews");
   }
   return problems;

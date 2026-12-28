@@ -162,7 +162,8 @@ async function checkInTx(tx: Tx, a: typeof appointments.$inferSelect, now: Date)
 export async function checkInByPatient(db: Db, publicToken: string, now = new Date()) {
   return db.transaction(async (tx) => {
     const a = await lockAppointment(tx, eq(appointments.publicToken, publicToken));
-    if (a.status === "booked" && istDay(a.startsAt) === istDay(now)) {
+    // From the booked time on, the patient can always check in: a doctor who runs late is still seeing people after the session ends.
+    if (a.status === "booked" && istDay(a.startsAt) === istDay(now) && now.getTime() < a.startsAt.getTime()) {
       assertTakingTokens(await getOrg(tx, a.orgId), await getDoctor(tx, a.orgId, a.doctorId), now);
     }
     const token = await checkInTx(tx, a, now);

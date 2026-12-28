@@ -16,6 +16,7 @@ import {
   joinFromQr,
   prefsByToken,
   sendDueReminders,
+  setConsentAtDesk,
   setFollowUp,
   staffAppointmentAction,
   staffQueues,
@@ -88,6 +89,33 @@ describe("QR tokens only around the doctor's sessions", () => {
     expect((await appointmentStatus(db, publicToken, early)).appointment.status).toBe("booked");
     const [a] = await db.select().from(s.appointments).where(eq(s.appointments.publicToken, publicToken));
     expect(await staffAppointmentAction(db, actors.recep, a.id, "check_in", early)).toMatchObject({ token: "A-01" });
+  });
+});
+
+describe("a doctor who runs late", () => {
+  it("lets a booked patient check in after the session's end, but not before a later session opens", async () => {
+    await db.update(s.doctors).set({ sessions: "09:00-13:00,16:00-19:00" }).where(eq(s.doctors.id, gp));
+    const at = (time: string) => istDateTime("2026-11-25", time);
+    const book = async (time: string, name: string, phone: string) =>
+      (await bookAppointment(db, qr, { doctorId: gp, startsAt: at(time), registration: reg(name, phone), consent: SERVICE_ONLY }, NOW)).publicToken;
+    const morning = await book("12:30", "Divya Shah", "9876544444");
+    const evening = await book("16:30", "Ravi Kumar", "9876500002");
+    await expect(join("Asha Rao", "9876500001", at("13:20"))).rejects.toThrow(/Tokens open at/);
+    await expect(checkInByPatient(db, evening, at("13:20"))).rejects.toThrow(/Tokens open at/);
+    expect((await checkInByPatient(db, morning, at("13:20"))).statusPath).toMatch(/^\/s\//);
+  });
+});
+
+describe("message choices changed at the desk", () => {
+  it("records what the patient asked for, once, and only for roles that may", async () => {
+    await join("Asha Rao", "9876500001", NOW, ALL);
+    const [p] = await db.select().from(s.patients).where(eq(s.patients.orgId, org));
+    expect(await setConsentAtDesk(db, actors.recep, p.id, { marketing: false }, later(1))).toEqual({ ...ALL, marketing: false });
+    await setConsentAtDesk(db, actors.recep, p.id, { marketing: false }, later(2));
+    const rows = await db.select().from(s.consentRecords).where(and(eq(s.consentRecords.orgId, org), eq(s.consentRecords.channel, "staff")));
+    expect(rows.map((r) => [r.purpose, r.granted])).toEqual([["marketing", false]]);
+    await expect(setConsentAtDesk(db, { ...actors.recep, role: "assistant" }, p.id, { marketing: true }, later(3))).rejects.toMatchObject({ status: 403 });
+    await expect(setConsentAtDesk(db, { ...actors.recep, orgId: "org_1x" }, p.id, { marketing: true }, later(3))).rejects.toMatchObject({ status: 404 });
   });
 });
 

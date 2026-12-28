@@ -234,6 +234,18 @@ export async function viewPatient(tx: Tx, actor: Actor, patientId: string, ip: s
   };
 }
 
+/** Reception changes the message choices of a patient who asks for it at the desk. Recorded as a staff change and in the audit log. */
+export async function setConsentAtDesk(db: Tx, actor: Actor, patientId: string, desired: Partial<ConsentState>, now = new Date()): Promise<ConsentState> {
+  requirePermission(actor, "patient:consent");
+  const [patient] = await db.select({ contactId: patients.contactId }).from(patients).where(and(eq(patients.orgId, actor.orgId), eq(patients.id, patientId)));
+  if (!patient) throw notFound("Patient");
+  return db.transaction(async (tx) => {
+    const consent = await recordConsent(tx, actor.orgId, patient.contactId, desired, "staff", now);
+    await audit(tx, actor, actor.orgId, "patient.consent", "patient", patientId, null, now);
+    return consent;
+  });
+}
+
 /**
  * The link to a number's message choices, only for the registration that first saved the number.
  * Anyone can type a phone that is on file, and the link would let them change its owner's choices.
