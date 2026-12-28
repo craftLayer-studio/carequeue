@@ -37,7 +37,7 @@ export function AppointmentsScreen() {
     setNotice(null);
     try {
       const res = await postJson<{ token?: string }>(`/api/staff/appointments/${id}`, { action });
-      if (res.token) setNotice(`Checked in. Token ${res.token} issued and sent on WhatsApp (simulated).`);
+      if (res.token) setNotice(`Checked in. Tell the patient: token ${res.token}. WhatsApp message prepared (simulated, not sent).`);
       refresh();
     } catch (e) {
       setActionError((e as Error).message);
@@ -95,7 +95,7 @@ export function AppointmentsScreen() {
         />
       )}
       <Text type="supporting" color="secondary">
-        Patients book from the clinic link and get a WhatsApp confirmation. Run reminders from Follow-ups to remind tomorrow&apos;s appointments.
+        Patients book from the clinic link. A WhatsApp confirmation is prepared for each booking (simulated, not sent). Reminders for today and tomorrow are prepared from Follow-ups.
       </Text>
     </VStack>
   );

@@ -16,17 +16,17 @@ export const dynamic = "force-dynamic";
 
 const STEPS = [
   { title: "Scan at reception", body: "The patient scans the QR on the desk, types name, mobile and age, and ticks consent. No app, no login." },
-  { title: "Wait from anywhere", body: "A token and live wait show on their phone. WhatsApp pings at 3 patients ahead and when they are next." },
+  { title: "Wait from anywhere", body: "The token page shows their place in line, and an estimated wait once the doctor has started. Turn alerts are prepared for WhatsApp." },
   { title: "Call next", body: "Reception or the doctor taps Call next. Skip, no-show and elderly priority are one tap each." },
-  { title: "Collect and follow up", body: "Fee by UPI link or cash. The doctor sets a follow-up date and CareQueue reminds the patient." },
+  { title: "Collect and follow up", body: "Fee by UPI link or cash. The doctor sets a follow-up date and reception prepares the reminder." },
 ];
 
 const FEATURES = [
   { title: "QR self-registration", body: "Only name, mobile, age and an optional short reason. Family members share one number." },
-  { title: "Live token page", body: "Position, estimated wait from today's real consultation times, and who is with the doctor now." },
+  { title: "Live token page", body: "Place in line and the token now with the doctor. A wait is shown only while the queue is moving." },
   { title: "Staff queue screen", body: "Per-doctor queues with call next, skip, requeue, no-show and walk-ins for patients without a smartphone." },
   { title: "Appointment booking", body: "Slots per doctor and session. Patients check in on arrival and join the queue." },
-  { title: "Follow-up reminders", body: "Doctor-set dates. Reminders go only to patients who opted in, with a one-tap opt-out link." },
+  { title: "Follow-up reminders", body: "Doctor-set dates. Reminders are prepared only for patients who opted in, with an opt-out link." },
   { title: "UPI and cash", body: "UPI intent link opens any UPI app; reception confirms. Cash recorded at the desk." },
   { title: "Owner dashboard", body: "Patients per day, average wait, no-shows, collections, follow-up returns and consent counts." },
   { title: "Built for health data", body: "Separate consent choices, masked phones by role, and an audit log of every record view." },
@@ -103,12 +103,12 @@ export default async function Home() {
                   <Badge variant="warning" label="Demo" />
                 </HStack>
                 <Text color="secondary">
-                  &quot;Sukoon Family Clinic&quot; in Lucknow is fictional, with made-up patients. WhatsApp and payments are simulated: nothing is sent or charged. Open the patient page on your phone and the queue screen on a laptop to watch them update together.
+                  &quot;Sukoon Family Clinic&quot; in Lucknow is fictional, with made-up patients, and open at any hour so you can try it. WhatsApp and payments are simulated: nothing is sent or charged. Use made-up details: other visitors can see them. Open the patient page on your phone and the queue screen on a laptop to watch them update together.
                 </Text>
                 <List hasDividers>
                   {qr ? (
                     <>
-                      <ListItem label="1. Scan the reception QR as a patient" description="Register, tick consent and get a token with live wait." href={`/q/${qr}`} />
+                      <ListItem label="1. Scan the reception QR as a patient" description="Register, tick consent and get a token with your place in line." href={`/q/${qr}`} />
                       <ListItem label="2. Book an appointment" description="Pick a doctor, day and slot." href={`/q/${qr}/book`} />
                     </>
                   ) : null}

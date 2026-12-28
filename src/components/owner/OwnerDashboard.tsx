@@ -39,11 +39,11 @@ export function OwnerDashboard() {
   if (!data) return error ? <ErrorBanner message={error} /> : <Spinner label="Loading dashboard" />;
   const t = data.today;
 
-  async function send(body: Record<string, unknown>, describe: (r: { sent: number; skippedNoConsent?: number; audience?: number }) => string) {
+  async function send(body: Record<string, unknown>, describe: (r: { sent: number; audience: number }) => string) {
     setSendError(null);
     setResult(null);
     try {
-      const r = await postJson<{ sent: number; skippedNoConsent?: number; audience?: number }>("/api/owner/campaigns", body);
+      const r = await postJson<{ sent: number; audience: number }>("/api/owner/campaigns", body);
       setResult(describe(r));
       refresh();
     } catch (e) {
@@ -115,7 +115,7 @@ export function OwnerDashboard() {
               <MetadataListItem label="Patient mobiles">{String(data.consent.contacts)}</MetadataListItem>
               <MetadataListItem label="Opted in to reminders">{String(data.consent.reminders)}</MetadataListItem>
               <MetadataListItem label="Opted in to clinic news">{String(data.consent.marketing)}</MetadataListItem>
-              <MetadataListItem label="Messages sent, 7 days">{`${data.messages.sent} (${data.messages.skippedNoConsent} blocked by consent)`}</MetadataListItem>
+              <MetadataListItem label="Messages prepared, 7 days">{`${data.messages.sent} (simulated, not sent); ${data.messages.skippedNoConsent} blocked by consent`}</MetadataListItem>
             </MetadataList>
             <Button label="Open outbox" variant="ghost" href="/staff/outbox" />
           </VStack>
@@ -124,18 +124,12 @@ export function OwnerDashboard() {
 
       <Card padding={5}>
         <VStack gap={4}>
-          <Heading level={2}>Send a follow-up to patients</Heading>
+          <Heading level={2}>Clinic notice to patients</Heading>
           <Text color="secondary">
-            Only to patients who ticked &quot;Clinic news and review requests&quot;. No discounts or medical claims: doctors are bound by professional conduct rules on advertising.
+            Only for patients who ticked &quot;Clinic news&quot;. No discounts, medical claims or requests for public reviews: doctors are bound by professional conduct rules on advertising. WhatsApp is simulated: a notice is prepared in the outbox, not sent.
           </Text>
-          <HStack gap={2} wrap="wrap">
-            <Button
-              label="Ask today's patients for a review"
-              clickAction={() => send({ kind: "reviews" }, (r) => `${r.sent} review request(s) sent (simulated). ${r.skippedNoConsent ?? 0} skipped: no consent.`)}
-            />
-          </HStack>
           <TextArea
-            label="Clinic notice (health camp, holiday hours)"
+            label="Notice text (health camp, holiday hours)"
             value={notice}
             onChange={(v) => setNotice(v.slice(0, NOTICE_MAX))}
             placeholder="Free eye check-up camp this Sunday, 10 am to 1 pm, at the clinic."
@@ -145,14 +139,14 @@ export function OwnerDashboard() {
           <CheckboxInput label="A practitioner has read and approved this notice" value={approved} onChange={setApproved} />
           <HStack gap={2}>
             <Button
-              label="Send notice"
+              label="Prepare notice"
               variant="primary"
               isDisabled={!approved || notice.trim().length < 10}
               clickAction={() =>
                 send({ kind: "notice", text: notice, approvedByPractitioner: approved }, (r) => {
                   setNotice("");
                   setApproved(false);
-                  return `Notice sent to ${r.sent} of ${r.audience ?? 0} patient mobiles (only those who opted in).`;
+                  return `Notice prepared for ${r.sent} of ${r.audience} patient mobiles, only those who opted in (simulated, not sent).`;
                 })
               }
             />

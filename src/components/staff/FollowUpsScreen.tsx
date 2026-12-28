@@ -24,17 +24,17 @@ export function FollowUpsScreen({ canSend }: { canSend: boolean }) {
       <HStack gap={3} hAlign="between" vAlign="center" wrap="wrap">
         <VStack gap={0.5}>
           <Heading level={1}>Follow-ups and reminders</Heading>
-          <Text color="secondary">Dates are set by the doctor. Reminders go only to patients who opted in.</Text>
+          <Text color="secondary">Dates are set by the doctor. Reminders are prepared only for patients who opted in.</Text>
         </VStack>
         {canSend ? (
           <Button
-            label="Send due reminders now"
+            label="Prepare due reminders"
             variant="primary"
             clickAction={async () => {
               setActionError(null);
               try {
                 const r = await postJson<{ sent: number; skippedNoConsent: number }>("/api/staff/reminders");
-                setResult(`${r.sent} reminder(s) sent (simulated WhatsApp). ${r.skippedNoConsent} not sent because the patient did not opt in.`);
+                setResult(`${r.sent} reminder(s) prepared (simulated, not sent). ${r.skippedNoConsent} skipped because the patient did not opt in.`);
                 refresh();
               } catch (e) {
                 setActionError((e as Error).message);
@@ -65,7 +65,7 @@ export function FollowUpsScreen({ canSend }: { canSend: boolean }) {
         />
       )}
       <Text type="supporting" color="secondary">
-        In production reminders run on a schedule each morning. Appointment reminders for today and tomorrow are sent in the same run.
+        Reminders do not run by themselves yet: they are prepared when you press the button. The same run covers appointments for today and tomorrow.
       </Text>
     </VStack>
   );

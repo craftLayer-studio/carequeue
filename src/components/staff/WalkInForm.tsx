@@ -30,7 +30,7 @@ export function WalkInForm({ doctors, defaultDoctorId, onAdded }: { doctors: { i
     if (Object.keys(patientErrors(patient, consent)).length > 0) return;
     try {
       const res = await postJson<{ created: boolean }>("/api/staff/walkins", { doctorId, priority, ...patient, consent });
-      setAdded(res.created ? `${patient.name} added to the queue. Token sent on WhatsApp (simulated).` : `${patient.name} already has a token today.`);
+      setAdded(res.created ? `${patient.name} added to the queue. WhatsApp message prepared (simulated, not sent).` : `${patient.name} already has a token today.`);
       setPatient(EMPTY_PATIENT);
       setConsent(NO_CONSENT);
       setTried(false);

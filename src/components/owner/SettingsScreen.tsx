@@ -16,7 +16,7 @@ import { ROLE_LABEL, type Role } from "@/domain";
 import { postJson, useLive } from "@/lib/live";
 import { ErrorBanner } from "../ui";
 
-type Clinic = { name: string; city: string; address: string; phone: string; upiVpa: string; upiPayee: string; reviewUrl: string; isDemo: boolean };
+type Clinic = { name: string; city: string; address: string; phone: string; upiVpa: string; upiPayee: string; isDemo: boolean };
 type DoctorSettings = { id: string; name: string; speciality: string; qualification: string; registrationNo: string; tokenPrefix: string; feeRupees: number; avgConsultMin: number; slotMinutes: number; sessions: string; active: boolean };
 type StaffRow = { id: string; name: string; role: string; active: boolean };
 
@@ -74,7 +74,6 @@ function ClinicForm({ clinic, onSaved }: { clinic: Clinic; onSaved: () => void }
           <TextInput label="Address" value={v.address} onChange={(address) => setV({ ...v, address })} />
           <TextInput label="UPI ID for fees" value={v.upiVpa} onChange={(upiVpa) => setV({ ...v, upiVpa })} description="Patients pay this UPI ID from the token page." />
           <TextInput label="UPI payee name" value={v.upiPayee} onChange={(upiPayee) => setV({ ...v, upiPayee })} />
-          <TextInput label="Google review link" isOptional value={v.reviewUrl} onChange={(reviewUrl) => setV({ ...v, reviewUrl })} />
         </Grid>
         <HStack gap={2}>
           <Button
@@ -116,7 +115,7 @@ function DoctorForm({ doctor, onSaved }: { doctor: DoctorSettings; onSaved: () =
         <NumberInput label="Consultation fee" units="₹" value={v.feeRupees} min={0} max={10000} isIntegerOnly onChange={(feeRupees) => setV({ ...v, feeRupees })} />
         <NumberInput label="Average consultation" units="min" value={v.avgConsultMin} min={2} max={60} isIntegerOnly onChange={(avgConsultMin) => setV({ ...v, avgConsultMin })} description="Used for wait estimates until today's average is known." />
         <NumberInput label="Appointment slot" units="min" value={v.slotMinutes} min={10} max={60} step={5} isIntegerOnly onChange={(slotMinutes) => setV({ ...v, slotMinutes })} />
-        <TextInput label="Sessions (IST)" value={v.sessions} onChange={(sessions) => setV({ ...v, sessions })} description="e.g. 09:30-13:30,17:00-20:00" />
+        <TextInput label="Sessions (IST)" value={v.sessions} onChange={(sessions) => setV({ ...v, sessions })} description="e.g. 09:30-13:30,17:00-20:00. The reception QR gives tokens from 1 hour before a session until it ends." />
         <Switch label="Taking patients" value={v.active} onChange={(active) => setV({ ...v, active })} />
         <Button
           label="Save doctor"

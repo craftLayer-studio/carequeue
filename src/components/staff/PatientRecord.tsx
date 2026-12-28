@@ -67,7 +67,7 @@ export function PatientRecord({ id, canSetFollowUp, doctors }: { id: string; can
             <MetadataList>
               <MetadataListItem label="Visit updates">{data.consent.service ? "Yes" : "No"}</MetadataListItem>
               <MetadataListItem label="Follow-up reminders">{data.consent.reminders ? "Yes" : "No"}</MetadataListItem>
-              <MetadataListItem label="Clinic news, reviews">{data.consent.marketing ? "Yes" : "No"}</MetadataListItem>
+              <MetadataListItem label="Clinic news">{data.consent.marketing ? "Yes" : "No"}</MetadataListItem>
               <MetadataListItem label="Patient since">{formatIstDay(data.patient.since)}</MetadataListItem>
               <MetadataListItem label="Same mobile">{data.family.length ? data.family.map((f) => `${f.name} (${f.age})`).join(", ") : "No one else"}</MetadataListItem>
             </MetadataList>
@@ -108,7 +108,7 @@ export function PatientRecord({ id, canSetFollowUp, doctors }: { id: string; can
                     setActionError(null);
                     try {
                       await postJson(`/api/staff/patients/${id}/followup`, { doctorId, dueDate: due });
-                      setMsg(`Follow-up set for ${formatIstDay(due)}. A reminder goes out 2 days before, if the patient opted in.`);
+                      setMsg(`Follow-up set for ${formatIstDay(due)}. From 2 days before, reception can prepare a reminder in Follow-ups if the patient opted in.`);
                       refresh();
                     } catch (e) {
                       setActionError((e as Error).message);

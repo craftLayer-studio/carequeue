@@ -113,7 +113,7 @@ export function QueueScreen({ canCollect }: { canCollect: boolean }) {
                 size="lg"
                 isDisabled={q.waiting.length === 0 && !q.current}
                 clickAction={() =>
-                  act(`/api/staff/queue/${q.doctor.id}/next`, {}, (res) => setNotice(res.called ? `Called ${String(res.called)}` : "Queue is empty"))
+                  act(`/api/staff/queue/${q.doctor.id}/next`, { currentId: q.current?.id ?? null }, (res) => setNotice(res.called ? `Called ${String(res.called)}` : "Queue is empty"))
                 }
               />
               {q.current ? (
@@ -129,8 +129,8 @@ export function QueueScreen({ canCollect }: { canCollect: boolean }) {
           {upiLink ? (
             <Banner
               status="info"
-              title={`UPI request sent for ${upiLink.label}`}
-              description="The patient got a WhatsApp link (simulated) and sees a Pay button on their token page. Confirm here once the money shows in your UPI app."
+              title={`UPI request ready for ${upiLink.label}`}
+              description="The patient sees a Pay button on their token page. The WhatsApp message is prepared, not sent (simulated). Confirm here once the money shows in your UPI app."
               isDismissable
               onDismiss={() => setUpiLink(null)}
             />
@@ -153,7 +153,7 @@ export function QueueScreen({ canCollect }: { canCollect: boolean }) {
               header: "Priority",
               renderCell: (r) => (r.priority === "normal" ? <Text color="secondary">Normal</Text> : <StatusBadge status={r.priority === "urgent" ? "no_show" : "skipped"} />),
             },
-            { key: "etaMinutes", header: "Est. wait", renderCell: (r) => <Text hasTabularNumbers>{r.ahead === 0 ? "Next" : `~${r.etaMinutes} min`}</Text> },
+            { key: "etaMinutes", header: "Est. wait", renderCell: (r) => <Text hasTabularNumbers>{r.ahead === 0 ? "Next" : r.etaMinutes === null ? "–" : `~${r.etaMinutes} min`}</Text> },
             {
               key: "id",
               header: "Actions",
@@ -173,7 +173,7 @@ export function QueueScreen({ canCollect }: { canCollect: boolean }) {
           ]}
         />
         <Text type="supporting" color="secondary">
-          Priority is a front-desk courtesy (elderly, urgent) set by staff, not a medical triage. {PRIORITY_LABEL.urgent} can be set when adding a walk-in.
+          Est. wait shows once a patient has been called, and stops when the queue has not moved for a while. Priority is a front-desk courtesy (elderly, urgent) set by staff, not a medical triage. {PRIORITY_LABEL.urgent} can be set when adding a walk-in.
         </Text>
       </VStack>
 
