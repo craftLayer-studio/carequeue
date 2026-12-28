@@ -2,11 +2,13 @@
  * Appointment slots per doctor. A doctor has one or two daily sessions ("10:00-13:00,17:00-20:00"),
  * a slot length and an optional weekly day off. All times are IST.
  */
-import { addDays, formatHhmm, istDateTime, istDay, parseHhmm, type IsoDay } from "./time";
+import { addDays, formatHhmm, formatIstDay, formatIstTime, istDateTime, istDay, istDayStart, MINUTE_MS, parseHhmm, type IsoDay } from "./time";
 
 export const BOOKING_DAYS_AHEAD = 14;
 /** Patients cannot book a slot starting sooner than this. */
 export const MIN_LEAD_MINUTES = 15;
+/** The reception QR gives tokens from this long before a session, because patients arrive early (estimate). */
+export const TOKEN_OPEN_BEFORE_MIN = 60;
 
 export interface Session {
   start: number;
@@ -96,4 +98,44 @@ export function isBookable(schedule: DoctorSchedule, startsAt: Date, booked: rea
   const day = istDay(startsAt);
   if (!bookableDays(schedule, now).includes(day)) return false;
   return slotsFor(schedule, day, booked, now).some((s) => s.available && s.startsAt.getTime() === startsAt.getTime());
+}
+
+export interface TokensClosed {
+  isOpen: false;
+  opensAt: Date;
+  sessionStartsAt: Date;
+}
+
+export type TokenWindow = { isOpen: true } | TokensClosed;
+
+/** Whether patients may take a token by themselves now, and if not, when they can. Staff are not bound by this. */
+export function tokenWindow(schedule: DoctorSchedule, now: Date): TokenWindow {
+  const today = istDay(now);
+  const sessions = parseSessions(schedule.sessions);
+  // At most one day a week is off, so the next session is never more than two days away.
+  for (const plus of [0, 1, 2]) {
+    const day = addDays(today, plus);
+    if (!isOpenOn(schedule, day)) continue;
+    for (const s of sessions) {
+      const sessionStartsAt = istDateTime(day, formatHhmm(s.start));
+      const opensAt = new Date(Math.max(istDayStart(day).getTime(), sessionStartsAt.getTime() - TOKEN_OPEN_BEFORE_MIN * MINUTE_MS));
+      if (now.getTime() < opensAt.getTime()) return { isOpen: false, opensAt, sessionStartsAt };
+      if (now.getTime() < istDateTime(day, formatHhmm(s.end)).getTime()) return { isOpen: true };
+    }
+  }
+  throw new Error("No session found in the next two days");
+}
+
+export function tokensClosedMessage(doctor: string, closed: TokensClosed, now: Date): string {
+  const day = istDay(closed.opensAt);
+  const when = day === istDay(now) ? "today" : `on ${formatIstDay(day)}`;
+  return `${doctor} is not taking tokens now. Tokens open at ${formatIstTime(closed.opensAt)} ${when}, for the session that starts at ${formatIstTime(closed.sessionStartsAt)}.`;
+}
+
+/** Start of the next session still to come today, or null. */
+export function nextSessionToday(schedule: DoctorSchedule, now: Date): Date | null {
+  const today = istDay(now);
+  if (!isOpenOn(schedule, today)) return null;
+  const starts = parseSessions(schedule.sessions).map((s) => istDateTime(today, formatHhmm(s.start)));
+  return starts.find((d) => d.getTime() > now.getTime()) ?? null;
 }

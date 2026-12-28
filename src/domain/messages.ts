@@ -1,6 +1,9 @@
 /**
  * WhatsApp message templates. Operational text only: no health advice, no diagnosis, no drug or
  * dosage content. Each template is tied to the consent purpose it needs.
+ *
+ * No template may ask for a public review: the NMC advertising guidelines of 6 October 2026 bar
+ * doctors from it (docs/07). Old `review_request` rows in the outbox keep their stored text.
  */
 import type { ConsentPurpose } from "./consent";
 
@@ -13,7 +16,6 @@ export const TEMPLATES = [
   "followup_reminder",
   "payment_request",
   "payment_receipt",
-  "review_request",
   "clinic_notice",
 ] as const;
 export type Template = (typeof TEMPLATES)[number];
@@ -27,7 +29,6 @@ export const TEMPLATE_PURPOSE: Record<Template, ConsentPurpose> = {
   payment_receipt: "service",
   appointment_reminder: "reminders",
   followup_reminder: "reminders",
-  review_request: "marketing",
   clinic_notice: "marketing",
 };
 
@@ -39,6 +40,8 @@ export interface MessageVars {
   patient: string;
   doctor?: string;
   token?: string;
+  /** Patients still in front of this token when the message is prepared. */
+  ahead?: number;
   link?: string;
   when?: string;
   amount?: string;
@@ -55,7 +58,7 @@ export function renderMessage(template: Template, v: MessageVars): string {
       body = `Hi ${first}, your token at ${v.clinic} is ${v.token} for ${v.doctor}. Track your turn live: ${v.link}`;
       break;
     case "turn_three_ahead":
-      body = `${v.clinic}: token ${v.token}, 3 patients are ahead of you. Please start heading back to the waiting area. ${v.link}`;
+      body = `${v.clinic}: token ${v.token}, ${v.ahead} ${v.ahead === 1 ? "patient is" : "patients are"} ahead of you. Please start heading back to the waiting area. ${v.link}`;
       break;
     case "turn_next":
       body = `${v.clinic}: token ${v.token}, you are next for ${v.doctor}. Please be at the reception.`;
@@ -75,14 +78,14 @@ export function renderMessage(template: Template, v: MessageVars): string {
     case "payment_receipt":
       body = `${v.clinic}: received ${v.amount} for token ${v.token}. Thank you.`;
       break;
-    case "review_request":
-      body = `Hi ${first}, thank you for visiting ${v.clinic}. If you have a minute, please tell others about your experience: ${v.link}`;
-      break;
     case "clinic_notice":
       body = `${v.clinic}: ${v.text}`;
       break;
   }
-  const footer = TEMPLATE_PURPOSE[template] === "service" ? NO_MEDICAL_ADVICE_FOOTER : `Stop these messages: ${v.optOutLink ?? ""}`;
+  const footer =
+    TEMPLATE_PURPOSE[template] === "service"
+      ? `${NO_MEDICAL_ADVICE_FOOTER}\nMessage choices: ${v.optOutLink ?? ""}`
+      : `Stop these messages: ${v.optOutLink ?? ""}`;
   return `${body}\n\n${footer}`.trim();
 }
 
@@ -95,8 +98,8 @@ export const NOTICE_MAX = 300;
 
 /**
  * Clinic notices (health camps, holiday hours) must be approved by a practitioner and must not
- * contain discount/offer language on medical services (professional conduct rules). This is a
- * coarse server-side guard, not a substitute for the practitioner's approval.
+ * contain discount/offer language on medical services or ask for reviews (professional conduct
+ * rules). This is a coarse server-side guard, not a substitute for the practitioner's approval.
  */
 export function noticeProblems(text: string): string[] {
   const problems: string[] = [];
@@ -108,6 +111,9 @@ export function noticeProblems(text: string): string[] {
   }
   if (/\b(cure|guarantee|diagnos|prescri|dose|dosage|tablet|medicine for)\b/i.test(t)) {
     problems.push("Clinic notices cannot contain medical claims or treatment advice");
+  }
+  if (/\b(review us|rate us|google reviews?|testimonials?|(leave|write|give|post)( us)? an? (\w+ )?(review|rating))\b/i.test(t)) {
+    problems.push("Clinic notices cannot ask patients for public reviews");
   }
   return problems;
 }

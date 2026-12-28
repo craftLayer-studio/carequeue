@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { bookableDays, isBookable, parseSessions, slotsFor, type DoctorSchedule } from "./slots";
-import { istDateTime } from "./time";
+import { bookableDays, isBookable, nextSessionToday, parseSessions, slotsFor, tokensClosedMessage, tokenWindow, type DoctorSchedule } from "./slots";
+import { formatIstTime, istDateTime } from "./time";
 
 const schedule: DoctorSchedule = { sessions: "10:00-11:00,17:00-17:30", slotMinutes: 15, weeklyOff: 0 };
 // Tuesday 25 Nov 2026, 09:00 IST
@@ -44,5 +44,46 @@ describe("slots", () => {
     expect(isBookable(schedule, istDateTime("2026-11-26", "10:15"), [], now)).toBe(true);
     expect(isBookable(schedule, istDateTime("2026-11-26", "10:20"), [], now)).toBe(false);
     expect(isBookable(schedule, istDateTime("2026-12-25", "10:15"), [], now)).toBe(false);
+  });
+});
+
+describe("when the reception QR gives tokens", () => {
+  const at = (time: string, day = "2026-11-25") => istDateTime(day, time);
+
+  it("opens an hour before a session and stops at its end", () => {
+    expect(tokenWindow(schedule, at("08:59"))).toEqual({ isOpen: false, opensAt: at("09:00"), sessionStartsAt: at("10:00") });
+    expect(tokenWindow(schedule, at("09:00"))).toEqual({ isOpen: true });
+    expect(tokenWindow(schedule, at("10:59"))).toEqual({ isOpen: true });
+    expect(tokenWindow(schedule, at("11:00"))).toEqual({ isOpen: false, opensAt: at("16:00"), sessionStartsAt: at("17:00") });
+    expect(tokenWindow(schedule, at("17:29"))).toEqual({ isOpen: true });
+  });
+
+  it("names the next open day after closing time and over the weekly day off", () => {
+    expect(tokenWindow(schedule, at("22:00"))).toMatchObject({ isOpen: false, opensAt: at("09:00", "2026-11-26") });
+    // Saturday night: Sunday is off, so Monday.
+    expect(tokenWindow(schedule, at("22:00", "2026-11-28"))).toMatchObject({ isOpen: false, opensAt: at("09:00", "2026-11-30") });
+    expect(tokenWindow(schedule, at("10:15", "2026-11-29"))).toMatchObject({ isOpen: false, opensAt: at("09:00", "2026-11-30") });
+  });
+
+  it("keeps the opening time on the clinic day of a session just after midnight", () => {
+    const night: DoctorSchedule = { ...schedule, sessions: "00:30-02:00" };
+    expect(tokenWindow(night, at("23:45"))).toMatchObject({ isOpen: false, opensAt: at("00:00", "2026-11-26") });
+  });
+
+  it("says in plain words when tokens open", () => {
+    const early = tokenWindow(schedule, at("06:00"));
+    const night = tokenWindow(schedule, at("22:00"));
+    if (early.isOpen || night.isOpen) throw new Error("expected closed");
+    expect(tokensClosedMessage("Dr. Rao", early, at("06:00"))).toBe(
+      `Dr. Rao is not taking tokens now. Tokens open at ${formatIstTime(at("09:00"))} today, for the session that starts at ${formatIstTime(at("10:00"))}.`,
+    );
+    expect(tokensClosedMessage("Dr. Rao", night, at("22:00"))).toMatch(/Tokens open at .* on Thu,? 26 Nov, for the session/);
+  });
+
+  it("finds a session still to start today", () => {
+    expect(nextSessionToday(schedule, at("09:30"))).toEqual(at("10:00"));
+    expect(nextSessionToday(schedule, at("12:00"))).toEqual(at("17:00"));
+    expect(nextSessionToday(schedule, at("18:00"))).toBeNull();
+    expect(nextSessionToday(schedule, at("09:30", "2026-11-29"))).toBeNull();
   });
 });

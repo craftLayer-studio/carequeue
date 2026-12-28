@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CONSENT_OPTIONS, consentChanges, currentConsent } from "./consent";
+import { CONSENT_OPTIONS, NOTICE_VERSION, consentChanges, currentConsent, purposesOnFile } from "./consent";
 
 describe("consent", () => {
   it("defaults to nothing granted", () => {
@@ -24,5 +24,16 @@ describe("consent", () => {
   it("has three separate choices and only service is required", () => {
     expect(CONSENT_OPTIONS.map((o) => o.purpose)).toEqual(["service", "reminders", "marketing"]);
     expect(CONSENT_OPTIONS.filter((o) => o.required).map((o) => o.purpose)).toEqual(["service"]);
+  });
+
+  it("does not ask for consent to review requests, under a new notice version", () => {
+    expect(JSON.stringify(CONSENT_OPTIONS)).not.toMatch(/review/i);
+    expect(NOTICE_VERSION).not.toBe("cq-health-2026-11-v1");
+  });
+
+  it("knows which purposes already have an answer, granted or not", () => {
+    const at = new Date("2026-11-01T00:00:00Z");
+    expect(purposesOnFile([])).toEqual(new Set());
+    expect(purposesOnFile([{ purpose: "service", granted: true, at }, { purpose: "marketing", granted: false, at }])).toEqual(new Set(["service", "marketing"]));
   });
 });

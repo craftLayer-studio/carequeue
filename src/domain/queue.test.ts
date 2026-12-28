@@ -6,6 +6,7 @@ import {
   nextStatus,
   pickNext,
   positionOf,
+  queuePace,
   tokenLabel,
   waitingOrder,
   type QueueToken,
@@ -62,7 +63,25 @@ describe("live wait", () => {
 
   it("never estimates less than a minute for the current consultation", () => {
     const q = [tok("a", 1, { status: "called", calledAt: at(0) }), tok("b", 2)];
-    expect(positionOf(q, "b", at(60), 8).etaMinutes).toBe(1);
+    expect(positionOf(q, "b", at(20), 8).etaMinutes).toBe(1);
+  });
+
+  it("gives the place in line but no minutes before anyone has been called", () => {
+    const q = [tok("a", 1), tok("b", 2)];
+    expect(positionOf(q, "a", at(5), 8)).toEqual({ status: "waiting", ahead: 0, etaMinutes: null, nowServing: null });
+    expect(positionOf(q, "b", at(5), 8)).toEqual({ status: "waiting", ahead: 1, etaMinutes: null, nowServing: null });
+  });
+
+  it("stops giving minutes when the queue has not moved for a while", () => {
+    const morning = tok("a", 1, { status: "done", calledAt: at(0), doneAt: at(8) });
+    const q = [morning, tok("b", 2), tok("c", 3)];
+    expect(positionOf(q, "c", at(30), 8).etaMinutes).toBe(8);
+    expect(positionOf(q, "c", at(60), 8)).toMatchObject({ ahead: 1, etaMinutes: null });
+  });
+
+  it("does not trust a patient left as called hours ago", () => {
+    const q = [tok("a", 1, { status: "called", calledAt: at(0) }), tok("b", 2)];
+    expect(positionOf(q, "b", at(240), 8)).toMatchObject({ ahead: 0, etaMinutes: null });
   });
 
   it("returns nulls for tokens no longer waiting", () => {
@@ -79,20 +98,44 @@ describe("live wait", () => {
   });
 });
 
+describe("is the queue moving", () => {
+  it("counts a call or a finished visit as the only proof that the doctor is seeing patients", () => {
+    expect(queuePace([tok("a", 1)], at(0), 8)).toEqual({ pace: "not_started", lastMoveAt: null });
+    const q = [tok("a", 1, { status: "done", calledAt: at(0), doneAt: at(10) }), tok("b", 2)];
+    expect(queuePace(q, at(40), 8)).toEqual({ pace: "moving", lastMoveAt: at(10) });
+    expect(queuePace(q, at(41), 8)).toEqual({ pace: "paused", lastMoveAt: at(10) });
+  });
+
+  it("allows twice the average for doctors with long consultations", () => {
+    const q = [tok("a", 1, { status: "called", calledAt: at(0) }), tok("b", 2)];
+    expect(queuePace(q, at(50), 30).pace).toBe("moving");
+    expect(queuePace(q, at(61), 30).pace).toBe("paused");
+  });
+});
+
 describe("turn alerts", () => {
-  it("alerts the next patient and those within three", () => {
-    const q = [1, 2, 3, 4, 5].map((n) => ({ ...tok(`t${n}`, n), alertedThree: false, alertedNext: false }));
-    expect(dueAlerts(q)).toEqual([
-      { tokenId: "t1", kind: "next" },
-      { tokenId: "t2", kind: "three_ahead" },
-      { tokenId: "t3", kind: "three_ahead" },
-      { tokenId: "t4", kind: "three_ahead" },
+  const fresh = { alertedThree: false, alertedNext: false };
+  const inside = { ...tok("t0", 0, { status: "called", calledAt: at(0) }), alertedThree: true, alertedNext: true };
+
+  it("alerts the next patient and those within three, with the real number ahead", () => {
+    const q = [inside, ...[1, 2, 3, 4, 5].map((n) => ({ ...tok(`t${n}`, n), ...fresh }))];
+    expect(dueAlerts(q, at(5), 8)).toEqual([
+      { tokenId: "t1", kind: "next", ahead: 0 },
+      { tokenId: "t2", kind: "three_ahead", ahead: 1 },
+      { tokenId: "t3", kind: "three_ahead", ahead: 2 },
+      { tokenId: "t4", kind: "three_ahead", ahead: 3 },
     ]);
   });
 
+  it("alerts nobody before the first call or after the queue has stopped", () => {
+    const waiting = [1, 2].map((n) => ({ ...tok(`t${n}`, n), ...fresh }));
+    expect(dueAlerts(waiting, at(5), 8)).toEqual([]);
+    expect(dueAlerts([inside, ...waiting], at(120), 8)).toEqual([]);
+  });
+
   it("sends each alert once", () => {
-    const q = [{ ...tok("a", 1), alertedThree: true, alertedNext: true }, { ...tok("b", 2), alertedThree: true, alertedNext: false }];
-    expect(dueAlerts(q)).toEqual([]);
+    const q = [inside, { ...tok("a", 1), alertedThree: true, alertedNext: true }, { ...tok("b", 2), alertedThree: true, alertedNext: false }];
+    expect(dueAlerts(q, at(5), 8)).toEqual([]);
   });
 });
 

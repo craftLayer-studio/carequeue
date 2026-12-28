@@ -104,11 +104,28 @@ function clamp(n: number): number {
   return Math.min(MAX_CONSULT, Math.max(MIN_CONSULT, n));
 }
 
+/** After this long without a call or a finished visit, the queue counts as stopped (estimate). */
+export const QUIET_LIMIT_MIN = 30;
+
+export type QueuePace = "not_started" | "moving" | "paused";
+
+/**
+ * Is the doctor seeing patients? No doctor status is stored, so the only proof is a recent call or
+ * finished visit. A session start time is not proof: doctors arrive late.
+ */
+export function queuePace(tokens: readonly QueueToken[], now: Date, avgMin: number): { pace: QueuePace; lastMoveAt: Date | null } {
+  const moves = tokens.flatMap((t) => [t.calledAt, t.doneAt]).filter((d) => d !== null);
+  if (moves.length === 0) return { pace: "not_started", lastMoveAt: null };
+  const lastMoveAt = new Date(Math.max(...moves.map((d) => d.getTime())));
+  const limit = Math.max(QUIET_LIMIT_MIN, 2 * avgMin) * MINUTE_MS;
+  return { pace: now.getTime() - lastMoveAt.getTime() <= limit ? "moving" : "paused", lastMoveAt };
+}
+
 export interface QueuePosition {
   status: TokenStatus;
   /** Patients who will be called before this token (0 = next). Null when not waiting. */
   ahead: number | null;
-  /** Estimated minutes until called. Null when not waiting. */
+  /** Estimated minutes until called. Null when not waiting, or when the queue is not moving. */
   etaMinutes: number | null;
   /** Number of the token currently with the doctor, if any. */
   nowServing: number | null;
@@ -126,6 +143,7 @@ export function positionOf(tokens: readonly QueueToken[], tokenId: string, now: 
 
   const order = waitingOrder(tokens);
   const ahead = order.findIndex((t) => t.id === tokenId);
+  if (queuePace(tokens, now, avgMin).pace !== "moving") return { status: "waiting", ahead, etaMinutes: null, nowServing };
   let remainingCurrent = 0;
   if (current?.calledAt) {
     const elapsed = (now.getTime() - current.calledAt.getTime()) / MINUTE_MS;
@@ -145,12 +163,18 @@ export interface AlertState {
 /**
  * Which "your turn soon" WhatsApp alerts are due: one when 3 patients are ahead (or fewer, if the
  * token joined late), one when the token is next. Each alert is sent at most once per token.
+ * None is due while the queue is not moving: before the doctor starts, nobody's turn is near.
  */
-export function dueAlerts(tokens: readonly (QueueToken & AlertState)[]): { tokenId: string; kind: AlertKind }[] {
-  const out: { tokenId: string; kind: AlertKind }[] = [];
+export function dueAlerts(
+  tokens: readonly (QueueToken & AlertState)[],
+  now: Date,
+  avgMin: number,
+): { tokenId: string; kind: AlertKind; ahead: number }[] {
+  if (queuePace(tokens, now, avgMin).pace !== "moving") return [];
+  const out: { tokenId: string; kind: AlertKind; ahead: number }[] = [];
   waitingOrder(tokens).forEach((t, ahead) => {
-    if (ahead === 0 && !t.alertedNext) out.push({ tokenId: t.id, kind: "next" });
-    else if (ahead > 0 && ahead <= 3 && !t.alertedThree) out.push({ tokenId: t.id, kind: "three_ahead" });
+    if (ahead === 0 && !t.alertedNext) out.push({ tokenId: t.id, kind: "next", ahead });
+    else if (ahead > 0 && ahead <= 3 && !t.alertedThree) out.push({ tokenId: t.id, kind: "three_ahead", ahead });
   });
   return out;
 }

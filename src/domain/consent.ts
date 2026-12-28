@@ -10,7 +10,7 @@ export const CONSENT_CHANNELS = ["qr", "booking", "staff", "optout_link"] as con
 export type ConsentChannel = (typeof CONSENT_CHANNELS)[number];
 
 /** Bump when the notice text changes; stored with every consent record. */
-export const NOTICE_VERSION = "cq-health-2026-11-v1";
+export const NOTICE_VERSION = "cq-health-2026-12-v2";
 
 /** Short privacy notice shown above the form. Specific to health data. */
 export const PRIVACY_NOTICE: readonly string[] = [
@@ -18,7 +18,8 @@ export const PRIVACY_NOTICE: readonly string[] = [
   "It is used to give you a queue token, call you in, book appointments and collect fees. It is not sold, not used for advertising and not shared with anyone outside the clinic, except our software provider who processes it for the clinic.",
   "Do not type symptoms or medical history here. Your doctor will ask in person. CareQueue does not give medical advice. In an emergency, call 112.",
   "Clinic staff see your full number only if they are the receptionist or a doctor. Every time staff open your record it is logged.",
-  "You can withdraw consent or ask for your details to be corrected or deleted at the front desk or from the link in any message.",
+  "You can change your message choices from the link in any message. To correct or delete your details, ask at the front desk.",
+  "If this mobile number is already saved at the clinic, its earlier message choices stay as they are. This form does not change them.",
 ];
 
 export interface ConsentOption {
@@ -34,19 +35,19 @@ export const CONSENT_OPTIONS: readonly ConsentOption[] = [
     purpose: "service",
     label: "Use my details for this visit (required)",
     description:
-      "I agree that the clinic may process my name, mobile number, age and visit reason to issue my token, send queue and appointment updates on WhatsApp, and record payment for this visit.",
+      "I agree that the clinic may process my name, mobile number, age and visit reason to issue my token, prepare queue and appointment updates for WhatsApp, and record payment for this visit.",
     required: true,
   },
   {
     purpose: "reminders",
     label: "Follow-up reminders (optional)",
-    description: "Send me reminders for follow-up visits and appointments that my doctor sets. No health advice is sent.",
+    description: "The clinic may remind me of follow-up visits and appointments that my doctor sets. Reminders carry no health advice.",
     required: false,
   },
   {
     purpose: "marketing",
-    label: "Clinic news and review requests (optional)",
-    description: "Send me doctor-approved health camp notices and an occasional request to review the clinic.",
+    label: "Clinic news (optional)",
+    description: "The clinic may tell me about doctor-approved health camps and holiday hours.",
     required: false,
   },
 ];
@@ -69,6 +70,11 @@ export function currentConsent(records: readonly ConsentRecordLike[]): ConsentSt
   }
   for (const [purpose, r] of latest) state[purpose] = r.granted;
   return state;
+}
+
+/** Purposes this contact has already answered, granted or not. A public form must not change these. */
+export function purposesOnFile(records: readonly ConsentRecordLike[]): Set<ConsentPurpose> {
+  return new Set(records.map((r) => r.purpose));
 }
 
 /** Which purposes changed between the current state and the desired choices. */
